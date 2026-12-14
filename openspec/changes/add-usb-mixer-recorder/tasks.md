@@ -23,9 +23,9 @@
 
 ## 4. Recording session
 
-- [ ] 4.1 Implement session folder naming with the +1 s rule; verify unit tests for free name and two taken names
-- [ ] 4.2 Implement the WAV writer (24-bit PCM header, append, header patch + `fsync` on flush, S32_LE kept as top 24 bits, S24_3LE written as is, S16_LE written as 16-bit); verify a unit test that truncates a file after a flush and confirms the header length matches and the file parses
-- [ ] 4.3 Implement capture thread + bounded queue (`buffer_seconds`) + writer thread with drop/overrun counting; verify a unit test with a fake slow writer logs dropped length and loses nothing within the buffer
+- [x] 4.1 Implement session folder naming with the +1 s rule; verify unit tests for free name and two taken names
+- [x] 4.2 Implement the WAV writer (24-bit PCM header, append, header patch + `fsync` on flush, S32_LE kept as top 24 bits, S24_3LE written as is, S16_LE written as 16-bit); verify a unit test that truncates a file after a flush and confirms the header length matches and the file parses
+- [x] 4.3 Implement capture thread + bounded queue (`buffer_seconds`) + writer thread with drop/overrun counting; verify a unit test with a fake slow writer logs dropped length and loses nothing within the buffer
 - [ ] 4.4 Wire RECORDING into the main loop writing `01-channel.wav`..`18-channel.wav`; verify on the board that a 5-minute session produces 18 playable files of the expected length
 
 ## 5. Logging

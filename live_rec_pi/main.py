@@ -5,7 +5,7 @@ import logging
 import signal
 import threading
 
-from live_rec_pi import __version__, config, logs, mixer, storage
+from live_rec_pi import __version__, config, logs, mixer, recorder, storage
 
 log = logging.getLogger("live_rec_pi")
 
@@ -33,11 +33,8 @@ def find_ready(cfg):
 
 
 def record(cfg, device, name, params, drive, stop):
-    # shortcut: recording arrives with the recording-session PR; until then report readiness
-    log.info("ready: %s (%s) %d ch %d Hz %s, drive %s at %s",
-             name, device.card_id, params.channels, params.rate, params.format,
-             drive.partition.dev, drive.mountpoint)
-    stop.wait()
+    reason = recorder.run_session(cfg, device, name, params, drive, stop)
+    log.info("session ended: %s", reason)
 
 
 def main(argv=None):
