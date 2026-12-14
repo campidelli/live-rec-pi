@@ -48,6 +48,13 @@ class WavFile:
         self._f.flush()
         os.fsync(self._f.fileno())
 
+    def abandon(self):
+        """Close without touching the drive again (it is gone); the last flush is what survives."""
+        try:
+            self._f.close()
+        except OSError:
+            pass
+
     def close(self):
         try:
             self.flush()

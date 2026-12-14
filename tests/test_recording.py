@@ -1,4 +1,5 @@
 import datetime
+import errno
 import os
 import struct
 import tempfile
@@ -131,3 +132,62 @@ class SessionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DriveLossTest(unittest.TestCase):
+    PARAMS = SessionTest.PARAMS
+    DEVICE = SessionTest.DEVICE
+
+    def lose_drive(self, err, after_writes=20):
+        mount_root = tempfile.mkdtemp()
+        mountpoint = os.path.join(mount_root, "sda1")
+        os.mkdir(mountpoint)
+        local = tempfile.mkdtemp()
+        cfg = config.Config(local_log_dir=local, mount_root=mount_root, flush_interval_s=0)
+        drive = storage.Drive(storage.Partition("sda1", False), mountpoint)
+        real_write, calls = wav.WavFile.write, []
+
+        def failing_write(f, data):
+            calls.append(1)
+            if len(calls) > after_writes:
+                raise OSError(err, os.strerror(err))
+            real_write(f, data)
+
+        source = FakeSource(1000, 3, 100)
+        with mock.patch.object(wav.WavFile, "write", failing_write), \
+                mock.patch.object(storage, "detach") as detach:
+            reason = recorder.run_session(cfg, self.DEVICE, "XR18", self.PARAMS, drive,
+                                          threading.Event(), lambda *_: source)
+        local_log = os.path.join(local, os.listdir(local)[0])
+        with open(local_log, encoding="utf-8") as f:
+            return reason, detach, f.read()
+
+    def test_enospc_is_drive_full(self):
+        reason, detach, local_log = self.lose_drive(errno.ENOSPC)
+        self.assertEqual(reason, "drive full")
+        self.assertIn("session ended: drive full", local_log)
+        detach.assert_called_once()
+
+    def test_eio_is_drive_removed(self):
+        reason, detach, local_log = self.lose_drive(errno.EIO)
+        self.assertTrue(reason.startswith("drive removed"))
+        self.assertIn("session ended: drive removed", local_log)
+        detach.assert_called_once()
+
+    def test_enodev_is_drive_removed(self):
+        reason, detach, _ = self.lose_drive(errno.ENODEV)
+        self.assertTrue(reason.startswith("drive removed"))
+        detach.assert_called_once()
+
+    def test_mount_outside_mount_root_is_left_alone(self):
+        drive = storage.Drive(storage.Partition("sda1", False), "/media/someone/stick")
+        with mock.patch.object(storage, "detach") as detach:
+            recorder._release(config.Config(), drive)
+        detach.assert_not_called()
+
+    def test_session_cannot_start_on_dead_drive(self):
+        drive = storage.Drive(storage.Partition("sda1", False), os.path.join(tempfile.mkdtemp(), "gone"))
+        with mock.patch.object(storage, "detach"):
+            reason = recorder.run_session(config.Config(local_log_dir=tempfile.mkdtemp()), self.DEVICE,
+                                          "XR18", self.PARAMS, drive, threading.Event(), None)
+        self.assertTrue(reason.startswith("drive write failed") or reason.startswith("drive removed"))

@@ -1,13 +1,14 @@
 """One recording session: capture thread -> bounded queue -> writer, with a durable flush."""
 
 import datetime
+import errno
 import logging
 import os
 import queue
 import threading
 import time
 
-from live_rec_pi import logs, mixer, wav
+from live_rec_pi import logs, mixer, storage, wav
 
 log = logging.getLogger("live_rec_pi")
 PERIODS_PER_SECOND = 10  # 100 ms per ALSA read
@@ -84,10 +85,32 @@ def _report_losses(capture, rate):
         log.warning("dropped %.3f s of audio at %s: %s", frames / rate, when.strftime("%H:%M:%S"), why)
 
 
+def drive_loss_reason(error):
+    if error.errno == errno.ENOSPC:
+        return "drive full"
+    if error.errno in (errno.EIO, errno.ENODEV):
+        return f"drive removed ({os.strerror(error.errno)})"
+    return f"drive write failed: {error.strerror or error}"
+
+
+def _release(cfg, drive):
+    """Detach our mount of a lost drive so it can be mounted again when it comes back."""
+    if os.path.dirname(drive.mountpoint) == os.path.normpath(cfg.mount_root):
+        storage.detach(drive.mountpoint)
+
+
 def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSource):
-    """Record until the mixer goes away or stop is set. Returns the reason the session ended."""
-    folder = create_session_dir(drive.mountpoint)
-    logs.start_session(cfg, folder)
+    """Record until the mixer goes away, the drive is lost or stop is set. Returns why it ended."""
+    try:
+        folder = create_session_dir(drive.mountpoint)
+        logs.start_session(cfg, folder)
+    except OSError as e:
+        reason = drive_loss_reason(e)
+        log.error("session could not start: %s", reason)
+        logs.end_session()
+        _release(cfg, drive)
+        return reason
+
     period = max(1, params.rate // PERIODS_PER_SECOND)
     bits = wav.output_bits(params.format)
     log.info("session %s: %s (%s) %d ch, %d Hz, %s -> %d-bit WAV, drive %s",
@@ -96,49 +119,67 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
     log.info("drive %s mounted at %s; clock %s", drive.partition.dev, drive.mountpoint,
              "NTP-synchronised" if logs.ntp_synchronized() else "NOT synchronised (no network time yet)")
 
-    files = [wav.WavFile(os.path.join(folder, f"{c + 1:02d}-channel.wav"), params.rate, bits)
-             for c in range(params.channels)]
-    q = queue.Queue(maxsize=max(1, int(cfg.buffer_seconds * PERIODS_PER_SECOND)))
-    capture = Capture(source_factory(device, params, period), q, params.rate, period)
-    capture.start()
-
-    def flush():
-        for f in files:
-            f.flush()
-        _report_losses(capture, params.rate)
-        logs.sync()
-
-    next_flush = time.monotonic() + cfg.flush_interval_s
+    files, capture, drive_error, reason = [], None, None, None
     try:
-        while not stop.is_set():
-            try:
-                data = q.get(timeout=0.2)
-            except queue.Empty:
-                if not capture.is_alive():
-                    break  # capture ended and everything it queued is written
-                data = None
-            if data:
-                for f, channel in zip(files, wav.split_channels(data, params.format, params.channels)):
-                    f.write(channel)
-            if time.monotonic() >= next_flush:
-                flush()
-                next_flush += cfg.flush_interval_s
-    finally:
-        capture.stop()
+        files = [wav.WavFile(os.path.join(folder, f"{c + 1:02d}-channel.wav"), params.rate, bits)
+                 for c in range(params.channels)]
         try:
-            capture.source.close()
-        except Exception:
-            pass
+            source = source_factory(device, params, period)
+        except Exception as e:  # busy or vanished between detection and opening
+            reason = f"cannot open the audio device: {e}"
+        else:
+            q = queue.Queue(maxsize=max(1, int(cfg.buffer_seconds * PERIODS_PER_SECOND)))
+            capture = Capture(source, q, params.rate, period)
+            capture.start()
+            _write_loop(cfg, params, files, capture, q, stop)
+    except OSError as e:  # a write or fsync to the drive failed
+        drive_error = e
+    finally:
+        if capture:
+            capture.stop()
+            try:
+                capture.source.close()
+            except Exception:
+                pass
         for f in files:
-            f.close()
-        _report_losses(capture, params.rate)
+            try:
+                f.abandon() if drive_error else f.close()  # close() finalizes headers and fsyncs
+            except OSError as e:
+                drive_error = drive_error or e
+        if capture:
+            _report_losses(capture, params.rate)
 
-    if stop.is_set():
-        reason = "service stopped"
-    elif not mixer.card_present(device):
-        reason = "audio device removed"
-    else:
-        reason = f"audio read error: {capture.error}"
+    if drive_error:
+        reason = drive_loss_reason(drive_error)
+    elif reason is None:
+        if stop.is_set():
+            reason = "service stopped"
+        elif not mixer.card_present(device):
+            reason = "audio device removed"
+        else:
+            reason = f"audio read error: {capture.error}"
     log.info("session ended: %s", reason)
     logs.end_session()
+    if drive_error:
+        _release(cfg, drive)
     return reason
+
+
+def _write_loop(cfg, params, files, capture, q, stop):
+    next_flush = time.monotonic() + cfg.flush_interval_s
+    while not stop.is_set():
+        try:
+            data = q.get(timeout=0.2)
+        except queue.Empty:
+            if not capture.is_alive():
+                return  # capture ended and everything it queued is written
+            data = None
+        if data:
+            for f, channel in zip(files, wav.split_channels(data, params.format, params.channels)):
+                f.write(channel)
+        if time.monotonic() >= next_flush:
+            for f in files:
+                f.flush()
+            _report_losses(capture, params.rate)
+            logs.sync()
+            next_flush += cfg.flush_interval_s
