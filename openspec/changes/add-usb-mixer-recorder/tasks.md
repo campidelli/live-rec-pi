@@ -9,7 +9,7 @@
 
 ## 2. Project scaffold and configuration
 
-- [x] 2.1 Create the `live_rec_pi` package and `live-rec-pi.service` (`Restart=always`); verify `python3 -m live_rec_pi --help` runs and a test asserts the package never imports `subprocess`
+- [x] 2.1 Create the `live_rec_pi` package and `live-rec-pi.service` (`Restart=always`); verify `python3 -m live_rec_pi --help` runs and a test asserts no module except `storage.py` imports `subprocess`
 - [x] 2.2 Implement config loading from `/etc/live-rec-pi/config.toml` with built-in defaults for every key in design.md, the XR18 entry with its default name patterns (adjusted if task 1.1 shows they don't match); verify unit tests cover missing file, partial file and overridden values
 - [x] 2.3 Document every config key and its default in `README.md`; verify each key in the defaults table appears there
 
@@ -17,8 +17,8 @@
 
 - [x] 3.1 Implement supported-mixer detection from `/proc/asound/cards` and capture PCM `info` files, matching name patterns case-insensitively, first match wins; verify unit tests with fake `/proc/asound` trees for the XR18, `X18XR18` as card ID, a Behringer UMC (not matched), an unsupported interface and no interface
 - [ ] 3.2 Implement parameter reading from the `Capture:` section of `stream0` (48 kHz preferred, else first rate; format order S32_LE, S24_3LE, S16_LE); verify unit tests using the `stream0` captured in task 1.1, one with only 44.1 kHz, and one with no supported format that is rejected with the offered formats logged
-- [x] 3.3 Implement USB drive discovery from `/sys/block` (device path through `/usb`), partition and `ro` info from sysfs, and current mounts from `/proc/mounts`; verify unit tests with a fake sysfs tree containing `mmcblk0` and `sda1` select only `sda1`
-- [ ] 3.4 Implement `mount(2)`/`umount2(MNT_DETACH)` via `ctypes` (trying `vfat`, `exfat`, `ext4`), stale-mount detach first, writable probe and free-space check against `min_free_mb`; verify on the board that a FAT32 and an exFAT stick both mount, and a read-only or below-minimum drive is rejected with the reason logged
+- [x] 3.3 Implement USB drive discovery from `lsblk --json -o NAME,TRAN,RO,MOUNTPOINTS` (only `tran` = `usb`); verify unit tests with captured `lsblk` output containing `mmcblk0` and `sda1` select only `sda1`
+- [ ] 3.4 Implement mounting with `mount -o noatime` and `umount -l` (stale-mount detach first), writable probe and free-space check against `min_free_mb`; verify on the board that a FAT32 and an exFAT stick both mount, and a read-only or below-minimum drive is rejected with the reason logged
 - [ ] 3.5 Implement the WAITING loop polling every `poll_interval_s` and logging each reason to `waiting.log` (size-capped) and the journal; verify on the board that plugging the mixer and stick in after boot is detected within one interval
 
 ## 4. Recording session

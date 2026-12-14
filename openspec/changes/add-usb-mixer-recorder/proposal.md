@@ -15,7 +15,7 @@ Recording a gig or rehearsal from a USB digital mixer today needs a laptop and s
 - Logging: `rec.log` inside each session folder, a mirror `rec_YYYYMMDDHHMMSS.log` on the Pi's local storage (outside the RAM-backed `/var/log`), a size-capped `waiting.log` on the Pi for events outside sessions, and the system journal. Local session logs keep the newest N (default 100).
 - All intervals, sizes, paths and limits are configurable.
 - One-command installer: over SSH, `curl -fsSL <url> | sudo bash` fetches the script from the project's public GitHub repository, installs dependencies and the app, and registers it as a systemd service that starts at boot. Re-running it upgrades in place.
-- The application uses Python libraries for everything at runtime and starts no external programs (no `lsblk`, `mount`, `timedatectl` and the like).
+- The application uses Python libraries and kernel interfaces at runtime rather than external programs. The one exception is USB storage, which uses util-linux's `lsblk`, `mount` and `umount`.
 
 ## Capabilities
 
@@ -33,7 +33,7 @@ None (no existing specs).
 
 - Greenfield: no existing code. Adds the recorder application, its configuration file, a systemd unit and an install script.
 - Target: ARM boards on Armbian with ALSA; needs permission to read audio devices and to mount USB storage.
-- Runtime depends only on Python, its libraries, the kernel interfaces (`/sys`, `/proc`, system calls) and systemd. Installing needs root and internet access to GitHub.
+- Runtime depends only on Python, its libraries, the kernel interfaces (`/sys`, `/proc`), util-linux (`lsblk`, `mount`, `umount`, always present on Armbian) and systemd. Installing needs root and internet access to GitHub.
 - The repository must be public on GitHub so the install script can be fetched with a plain `curl`.
 - Writes small log files to the board's SD/eMMC (`/var/lib/live-rec-pi/logs/` by default); audio is never written there.
 - Unverified on hardware: the XR18's exact ALSA card ID, name and sample formats, and whether the chosen language keeps up with 18 channels on the target board. Both are early tasks.

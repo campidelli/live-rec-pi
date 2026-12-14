@@ -21,8 +21,10 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--config", result.stdout)
 
-    def test_never_starts_external_programs(self):
+    def test_only_storage_starts_external_programs(self):
         for path in PACKAGE.glob("*.py"):
+            if path.name == "storage.py":  # lsblk, mount, umount
+                continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if isinstance(node, ast.Import):
