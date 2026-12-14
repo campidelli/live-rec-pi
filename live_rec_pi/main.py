@@ -1,0 +1,67 @@
+"""Service entry point: wait for a supported mixer and a USB drive, then record."""
+
+import argparse
+import logging
+import signal
+import threading
+
+from live_rec_pi import __version__, config, logs, mixer, recorder, storage
+
+log = logging.getLogger("live_rec_pi")
+
+
+def find_ready(cfg):
+    """((device, name, params, drive), None) when everything is ready, else (None, reason)."""
+    devices = mixer.list_capture_devices()
+    match = mixer.match_mixer(devices, cfg.supported_devices)
+    if match is None:
+        if not devices:
+            return None, "no audio device found"
+        others = ", ".join(f'{d.card_id} "{d.card_name}"' for d in devices)
+        return None, f"no supported mixer; unsupported audio devices: {others}"
+
+    device, name = match
+    try:
+        params = mixer.read_params(device)
+    except mixer.UnusableDevice as e:
+        return None, f"{name} found ({device.card_id}) but cannot be used: {e}"
+
+    drive, reason = storage.select_drive(cfg)
+    if drive is None:
+        return None, reason
+    return (device, name, params, drive), None
+
+
+def record(cfg, device, name, params, drive, stop):
+    recorder.run_session(cfg, device, name, params, drive, stop)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="live-rec-pi", description=__doc__)
+    parser.add_argument("--config", default=config.DEFAULT_PATH, help="config file (default: %(default)s)")
+    parser.add_argument("--version", action="version", version=__version__)
+    args = parser.parse_args(argv)
+
+    cfg = config.load(args.config)
+    logs.setup(cfg)
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    log.info("live-rec-pi %s started", __version__)
+
+    last_reason = None
+    try:
+        while not stop.is_set():
+            ready, reason = find_ready(cfg)
+            if ready is None:
+                if reason != last_reason:  # log changes only, so waiting.log stays small
+                    log.info("waiting: %s", reason)
+                    last_reason = reason
+                stop.wait(cfg.poll_interval_s)
+                continue
+            last_reason = None
+            record(cfg, *ready, stop)
+    except KeyboardInterrupt:
+        pass
+    log.info("live-rec-pi stopped")
+    logs.shutdown()
+    return 0

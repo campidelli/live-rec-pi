@@ -1,0 +1,43 @@
+"""Configuration: built-in defaults, overridden by /etc/live-rec-pi/config.toml."""
+
+import dataclasses
+import tomllib
+
+DEFAULT_PATH = "/etc/live-rec-pi/config.toml"
+
+
+def _xr18():
+    return [{"name": "XR18", "patterns": ["XR18", "X18", "XAIR", "X AIR"]}]
+
+
+@dataclasses.dataclass(frozen=True)
+class Config:
+    poll_interval_s: float = 2
+    flush_interval_s: float = 10
+    buffer_seconds: float = 10
+    min_free_mb: int = 1024
+    local_log_dir: str = "/var/lib/live-rec-pi/logs"
+    keep_local_logs: int = 100
+    waiting_log_max_kb: int = 1024
+    mount_root: str = "/media/live-rec-pi"
+    supported_devices: list = dataclasses.field(default_factory=_xr18)
+
+
+def load(path=DEFAULT_PATH):
+    """Return the config; a missing file means all defaults."""
+    try:
+        with open(path, "rb") as f:
+            values = tomllib.load(f)
+    except FileNotFoundError:
+        return Config()
+
+    known = {f.name for f in dataclasses.fields(Config)}
+    unknown = sorted(set(values) - known)
+    if unknown:
+        raise ValueError(f"{path}: unknown config keys: {', '.join(unknown)}")
+
+    for entry in values.get("supported_devices", []):
+        if not entry.get("name") or not entry.get("patterns"):
+            raise ValueError(f"{path}: each supported_devices entry needs name and patterns")
+
+    return Config(**values)
