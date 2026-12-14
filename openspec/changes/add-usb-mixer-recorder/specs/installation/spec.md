@@ -14,14 +14,14 @@ The project SHALL provide an install script, published in its public GitHub repo
 - **THEN** the script installs all dependencies and the application without further input and exits with status 0
 
 ### Requirement: Install application, config and log directory
-The script SHALL install the application under `/opt/pi-recorder`, create the local log directory, and write a default config to `/etc/pi-recorder/config.toml` only if no config exists there.
+The script SHALL install the application under `/opt/live-rec-pi`, create the local log directory, and write a default config to `/etc/live-rec-pi/config.toml` only if no config exists there.
 
 #### Scenario: No existing config
-- **WHEN** the script runs and `/etc/pi-recorder/config.toml` does not exist
+- **WHEN** the script runs and `/etc/live-rec-pi/config.toml` does not exist
 - **THEN** a config file with every default value is created
 
 #### Scenario: Existing config
-- **WHEN** the script runs and `/etc/pi-recorder/config.toml` already exists
+- **WHEN** the script runs and `/etc/live-rec-pi/config.toml` already exists
 - **THEN** the file is left unchanged
 
 ### Requirement: Register a boot service
@@ -72,4 +72,4 @@ On success the script SHALL print the installed version, the service status and 
 
 #### Scenario: Summary shown
 - **WHEN** the install completes
-- **THEN** the output shows the version, that the service is active, and `/etc/pi-recorder/config.toml`
+- **THEN** the output shows the version, that the service is active, and `/etc/live-rec-pi/config.toml`

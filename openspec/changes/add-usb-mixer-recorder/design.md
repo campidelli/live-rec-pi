@@ -44,7 +44,7 @@ WAITING polls every `poll_interval` for a supported mixer and a qualifying drive
 - The prototype also matched `BEHRINGER` and `MIDAS`. These are left out of the defaults because they would also match other interfaces from those brands (for example a 2-channel Behringer UMC); add them in the config if the XR18 turns out to report only a brand name.
 
 ### Storage selection via sysfs, `/proc/mounts` and `mount(2)`
-For each disk in `/sys/block`, resolve its device path; accept it only if the path goes through a `/usb` node. `mmcblk*` devices sit on the MMC bus and never do, so SD/eMMC are excluded by construction. Partitions come from the disk's sysfs children, read-only state from its `ro` file, and current mounts from `/proc/mounts`. Unmounted USB partitions are mounted by the service at `<mount_root>/<dev>` (default `/media/pi-recorder/`) by calling `mount(2)` through `ctypes`, trying `vfat`, `exfat` and `ext4` in turn so no `blkid` is needed. Writability is checked by creating and deleting a probe file; free space with `os.statvfs`. On re-plug, any stale mount at the target path is detached first with `umount2(MNT_DETACH)`. The service runs as root under systemd so it can mount; this is the simplest option on a single-purpose appliance.
+For each disk in `/sys/block`, resolve its device path; accept it only if the path goes through a `/usb` node. `mmcblk*` devices sit on the MMC bus and never do, so SD/eMMC are excluded by construction. Partitions come from the disk's sysfs children, read-only state from its `ro` file, and current mounts from `/proc/mounts`. Unmounted USB partitions are mounted by the service at `<mount_root>/<dev>` (default `/media/live-rec-pi/`) by calling `mount(2)` through `ctypes`, trying `vfat`, `exfat` and `ext4` in turn so no `blkid` is needed. Writability is checked by creating and deleting a probe file; free space with `os.statvfs`. On re-plug, any stale mount at the target path is detached first with `umount2(MNT_DETACH)`. The service runs as root under systemd so it can mount; this is the simplest option on a single-purpose appliance.
 - Alternative: shelling out to `lsblk`/`mount`. Rejected: the app must not depend on external programs.
 - Alternative: udisks2. Adds a daemon and D-Bus dependency for little benefit here.
 
@@ -65,8 +65,8 @@ All three end the session the same way: log the reason (ENOSPC logs "drive full"
 
 The writer thread flushes and `fsync`s the file handlers on the same tick as audio, and at session end. A failing drive-side handler is removed on the first error, so logging continues to the local file and the journal. Retention deletes the oldest `rec_*.log` beyond `keep_local_logs` when a session starts. At session start the log records whether the clock is NTP-synchronised (the file `/run/systemd/timesync/synchronized` exists once systemd-timesyncd has synced), since the board may lack an RTC.
 
-### Configuration: TOML at `/etc/pi-recorder/config.toml`
-Read with stdlib `tomllib` (Python 3.11+, which Armbian bookworm ships). Every key has a built-in default so the service runs with no config file. Keys: `poll_interval_s` (2), `flush_interval_s` (10), `buffer_seconds` (10), `min_free_mb` (1024), `local_log_dir` (`/var/lib/pi-recorder/logs`), `keep_local_logs` (100), `waiting_log_max_kb` (1024), `mount_root` (`/media/pi-recorder`), `supported_devices` (list of `{name, patterns}`; by default one entry, `XR18`, with patterns `XR18`, `X18`, `XAIR`, `X AIR`).
+### Configuration: TOML at `/etc/live-rec-pi/config.toml`
+Read with stdlib `tomllib` (Python 3.11+, which Armbian bookworm ships). Every key has a built-in default so the service runs with no config file. Keys: `poll_interval_s` (2), `flush_interval_s` (10), `buffer_seconds` (10), `min_free_mb` (1024), `local_log_dir` (`/var/lib/live-rec-pi/logs`), `keep_local_logs` (100), `waiting_log_max_kb` (1024), `mount_root` (`/media/live-rec-pi`), `supported_devices` (list of `{name, patterns}`; by default one entry, `XR18`, with patterns `XR18`, `X18`, `XAIR`, `X AIR`).
 
 ### Service: one Python package + systemd unit
 `Restart=always` so a crash returns to WAITING after a few seconds. No .deb packaging in this change.
@@ -75,9 +75,9 @@ Read with stdlib `tomllib` (Python 3.11+, which Armbian bookworm ships). Every k
 The user runs `curl -fsSL https://raw.githubusercontent.com/campidelli/live-rec-pi/main/install.sh | sudo bash`. The script is bash because it runs before the app's Python dependencies exist; it is the only place OS tools are used. Steps:
 1. Checks: root, `systemctl` present, `/etc/debian_version` present, Python 3.11+, GitHub reachable. Fail before changing anything.
 2. `apt-get install -y python3 python3-alsaaudio python3-numpy`.
-3. Download the release tarball (latest release by default, or the tag in `PI_RECORDER_VERSION`, e.g. `curl ... | sudo PI_RECORDER_VERSION=v0.2.0 bash`) over HTTPS into a temp dir, then move it into `/opt/pi-recorder` in one rename so a failed download never leaves a half-written app.
-4. Create `/var/lib/pi-recorder/logs` and write `/etc/pi-recorder/config.toml` only if missing.
-5. Install `pi-recorder.service`, `systemctl daemon-reload`, `enable --now` (or `restart` on upgrade). The unit is enabled only after steps 2-4 succeed.
+3. Download the release tarball (latest release by default, or the tag in `LIVE_REC_PI_VERSION`, e.g. `curl ... | sudo LIVE_REC_PI_VERSION=v0.2.0 bash`) over HTTPS into a temp dir, then move it into `/opt/live-rec-pi` in one rename so a failed download never leaves a half-written app.
+4. Create `/var/lib/live-rec-pi/logs` and write `/etc/live-rec-pi/config.toml` only if missing.
+5. Install `live-rec-pi.service`, `systemctl daemon-reload`, `enable --now` (or `restart` on upgrade). The unit is enabled only after steps 2-4 succeed.
 6. Print version, `systemctl is-active` result and config path.
 
 The whole script body sits inside a function called on the last line, so a connection cut mid-download of the script runs nothing.

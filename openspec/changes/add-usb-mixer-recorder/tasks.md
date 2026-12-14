@@ -9,8 +9,8 @@
 
 ## 2. Project scaffold and configuration
 
-- [ ] 2.1 Create the `pi_recorder` package and `pi-recorder.service` (`Restart=always`); verify `python3 -m pi_recorder --help` runs and a test asserts the package never imports `subprocess`
-- [ ] 2.2 Implement config loading from `/etc/pi-recorder/config.toml` with built-in defaults for every key in design.md, the XR18 entry with its default name patterns (adjusted if task 1.1 shows they don't match); verify unit tests cover missing file, partial file and overridden values
+- [ ] 2.1 Create the `live_rec_pi` package and `live-rec-pi.service` (`Restart=always`); verify `python3 -m live_rec_pi --help` runs and a test asserts the package never imports `subprocess`
+- [ ] 2.2 Implement config loading from `/etc/live-rec-pi/config.toml` with built-in defaults for every key in design.md, the XR18 entry with its default name patterns (adjusted if task 1.1 shows they don't match); verify unit tests cover missing file, partial file and overridden values
 - [ ] 2.3 Document every config key and its default in `README.md`; verify each key in the defaults table appears there
 
 ## 3. Device detection and storage selection
@@ -42,12 +42,12 @@
 
 ## 7. Installer
 
-- [ ] 7.1 Write `install.sh` with the pre-checks, apt deps, release download to a temp dir with atomic move into `/opt/pi-recorder`, config-if-missing, log dir, unit install and `enable --now`, and the summary; body wrapped in a function called on the last line; verify `shellcheck install.sh` passes and every URL in it starts with `https://`
-- [ ] 7.2 Support `PI_RECORDER_VERSION` (default: latest release); verify on the board that a pinned tag installs that version
+- [ ] 7.1 Write `install.sh` with the pre-checks, apt deps, release download to a temp dir with atomic move into `/opt/live-rec-pi`, config-if-missing, log dir, unit install and `enable --now`, and the summary; body wrapped in a function called on the last line; verify `shellcheck install.sh` passes and every URL in it starts with `https://`
+- [ ] 7.2 Support `LIVE_REC_PI_VERSION` (default: latest release); verify on the board that a pinned tag installs that version
 - [ ] 7.3 Add a GitHub Actions workflow that builds the release tarball on tag push; verify a test tag produces a release with the tarball attached
 - [ ] 7.4 Document the one-line install and upgrade commands in `README.md`; verify the documented command installs on a freshly flashed Armbian board, the service is active and enabled, and it is running again after a reboot
-- [ ] 7.5 Verify re-running the install on an installed board upgrades the app and leaves `/etc/pi-recorder/config.toml` and the local logs unchanged (compare checksums before and after)
-- [ ] 7.6 Verify failure paths: running without `sudo` exits non-zero and changes nothing; blocking GitHub on a fresh board exits non-zero and `systemctl is-enabled pi-recorder` reports not enabled
+- [ ] 7.5 Verify re-running the install on an installed board upgrades the app and leaves `/etc/live-rec-pi/config.toml` and the local logs unchanged (compare checksums before and after)
+- [ ] 7.6 Verify failure paths: running without `sudo` exits non-zero and changes nothing; blocking GitHub on a fresh board exits non-zero and `systemctl is-enabled live-rec-pi` reports not enabled
 
 ## 8. End-to-end checks on the board
 
