@@ -7,7 +7,7 @@ Greenfield project; see proposal.md for motivation and the specs for required be
 - `/var/log` is RAM-backed (armbian-ramlog) and only synced periodically, so logs that must survive a power cut cannot live there.
 - USB drives are not automounted by default.
 
-The XR18 is a USB class-compliant 18x18 interface, so it appears as a normal ALSA card. Its exact USB vendor/product ID and ALSA sample format have not been verified yet (task 1).
+The XR18 is a USB class-compliant 18x18 interface, so it appears as a normal ALSA card. An earlier prototype (`xr18_diagnostics.py` and `xr18_recorder.py` on the `feature/python` branch and the old `main`) identified it by matching name patterns against `arecord -l` output and read its parameters with `arecord --dump-hw-params`, falling back to `/proc/asound/cardN/stream0`. This design keeps the name matching and parameter rules but reads everything from `/proc/asound` directly. Its exact ALSA card ID, name and formats on the target board have not been verified yet (task 1).
 
 ## Goals / Non-Goals
 
@@ -34,8 +34,14 @@ Both are Python libraries shipped as Debian packages, so the installer gets them
 ### Main loop is a simple state machine: WAITING <-> RECORDING
 WAITING polls every `poll_interval` for a supported mixer and a qualifying drive. RECORDING runs until the mixer goes away or the drive is lost, then the session is closed and the loop returns to WAITING. Polling sysfs and `/proc` is used instead of udev events: it is simpler, has no extra dependency, and a 2 s delay before a session starts is acceptable.
 
-### Device detection via sysfs
-For each ALSA card in `/proc/asound/cards`, read `idVendor`/`idProduct` from the card's USB device in sysfs and match against `supported_devices` in the config. During recording, removal shows up as an ALSA read error (device gone), which ends the session.
+### Device detection via `/proc/asound`
+- **Candidates:** each card in `/proc/asound/cards` (number, card ID, card name) that has a capture PCM, i.e. a `/proc/asound/cardN/pcmDc/` directory; the device name comes from its `info` file. This is the same list `arecord -l` prints.
+- **Match:** a candidate is the mixer when `"<card ID> <card name> <device name>"`, upper-cased, contains any pattern of a `supported_devices` entry. First match wins. Default patterns `XR18`, `X18`, `XAIR`, `X AIR`.
+- **Parameters:** parsed from the `Capture:` section of `/proc/asound/cardN/stream0`, which lists format, channels and rates for every alt setting and can be read while the device is busy. Rate: 48000 if offered, else the first. Format preference: `S32_LE`, `S24_3LE`, `S16_LE`. No channel count or no supported format means the device is not usable, and the formats offered are logged.
+- During recording, removal shows up as an ALSA read error (device gone), which ends the session.
+- Alternative: match on USB vendor/product ID from sysfs. More precise, but the prototype never needed the product ID and it is not yet known; the name patterns are proven on real hardware.
+- Alternative: query parameters by opening the PCM with `pyalsaaudio`. Fails when another process holds the device; `stream0` does not.
+- The prototype also matched `BEHRINGER` and `MIDAS`. These are left out of the defaults because they would also match other interfaces from those brands (for example a 2-channel Behringer UMC); add them in the config if the XR18 turns out to report only a brand name.
 
 ### Storage selection via sysfs, `/proc/mounts` and `mount(2)`
 For each disk in `/sys/block`, resolve its device path; accept it only if the path goes through a `/usb` node. `mmcblk*` devices sit on the MMC bus and never do, so SD/eMMC are excluded by construction. Partitions come from the disk's sysfs children, read-only state from its `ro` file, and current mounts from `/proc/mounts`. Unmounted USB partitions are mounted by the service at `<mount_root>/<dev>` (default `/media/pi-recorder/`) by calling `mount(2)` through `ctypes`, trying `vfat`, `exfat` and `ext4` in turn so no `blkid` is needed. Writability is checked by creating and deleting a probe file; free space with `os.statvfs`. On re-plug, any stale mount at the target path is detached first with `umount2(MNT_DETACH)`. The service runs as root under systemd so it can mount; this is the simplest option on a single-purpose appliance.
@@ -60,7 +66,7 @@ All three end the session the same way: log the reason (ENOSPC logs "drive full"
 The writer thread flushes and `fsync`s the file handlers on the same tick as audio, and at session end. A failing drive-side handler is removed on the first error, so logging continues to the local file and the journal. Retention deletes the oldest `rec_*.log` beyond `keep_local_logs` when a session starts. At session start the log records whether the clock is NTP-synchronised (the file `/run/systemd/timesync/synchronized` exists once systemd-timesyncd has synced), since the board may lack an RTC.
 
 ### Configuration: TOML at `/etc/pi-recorder/config.toml`
-Read with stdlib `tomllib` (Python 3.11+, which Armbian bookworm ships). Every key has a built-in default so the service runs with no config file. Keys: `poll_interval_s` (2), `flush_interval_s` (10), `buffer_seconds` (10), `min_free_mb` (1024), `local_log_dir` (`/var/lib/pi-recorder/logs`), `keep_local_logs` (100), `waiting_log_max_kb` (1024), `mount_root` (`/media/pi-recorder`), `supported_devices` (list of `{name, vendor_id, product_id}`; XR18 by default).
+Read with stdlib `tomllib` (Python 3.11+, which Armbian bookworm ships). Every key has a built-in default so the service runs with no config file. Keys: `poll_interval_s` (2), `flush_interval_s` (10), `buffer_seconds` (10), `min_free_mb` (1024), `local_log_dir` (`/var/lib/pi-recorder/logs`), `keep_local_logs` (100), `waiting_log_max_kb` (1024), `mount_root` (`/media/pi-recorder`), `supported_devices` (list of `{name, patterns}`; by default one entry, `XR18`, with patterns `XR18`, `X18`, `XAIR`, `X AIR`).
 
 ### Service: one Python package + systemd unit
 `Restart=always` so a crash returns to WAITING after a few seconds. No .deb packaging in this change.
@@ -81,7 +87,8 @@ The whole script body sits inside a function called on the last line, so a conne
 ## Risks / Trade-offs
 
 - [Python too slow on a low-end board] → task 1 measures it before the writer is built; fall back to C for the capture/write path if it drops audio.
-- [XR18 USB IDs or sample format differ from assumptions] → task 1 records the real values; they go in the default config.
+- [XR18 card name or sample format differ from assumptions] → task 1 records the real values; the default patterns are adjusted if needed.
+- [Name patterns match a device that is not an XR18] → patterns are specific to the XR18 by default, and the session log records the matched card name and channel count, so a wrong match is visible.
 - [FAT32/exFAT left dirty after a pull or power cut] → Linux still mounts them read-write; the writable probe catches the cases where it doesn't. Users may see a "scan and fix" prompt on Windows, but the data is intact up to the last flush.
 - [`fsync` on cheap sticks can stall for seconds] → bounded queue of `buffer_seconds`; drops are logged rather than silent.
 - [Wrong clock without RTC/network] → folder names may not match real time; the +1 s rule keeps them unique and the log records NTP sync state.
