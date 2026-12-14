@@ -1,6 +1,7 @@
 import ast
 import dataclasses
 import pathlib
+import re
 import subprocess
 import sys
 import unittest
@@ -36,6 +37,13 @@ class PackageTest(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for field in dataclasses.fields(config.Config):
             self.assertIn(f"`{field.name}`", readme)
+
+    def test_installer_downloads_only_over_https(self):
+        script = (ROOT / "install.sh").read_text(encoding="utf-8")
+        urls = re.findall(r"[a-z]+://", script)
+        self.assertTrue(urls)
+        self.assertEqual(set(urls), {"https://"})
+        self.assertIn("--proto '=https'", script)  # redirects can't downgrade either
 
     def test_default_config_file_matches_defaults(self):
         self.assertEqual(config.load(ROOT / "config.default.toml"), config.Config())

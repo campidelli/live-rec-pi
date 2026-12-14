@@ -6,6 +6,28 @@ WAV file on the drive, starting at boot, with nothing to press.
 
 The plan this is built from lives in `openspec/changes/add-usb-mixer-recorder/`.
 
+## Install
+
+On a freshly flashed Armbian board with internet access, over SSH:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/campidelli/live-rec-pi/main/install.sh | sudo bash
+```
+
+This installs the dependencies (`python3`, `python3-alsaaudio`, `python3-numpy`) and the latest
+release into `/opt/live-rec-pi`, writes `/etc/live-rec-pi/config.toml` if it does not exist,
+and enables the `live-rec-pi` service so it starts at boot.
+
+**Upgrade:** run the same command again. The config file and the logs are kept.
+
+**A specific release:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/campidelli/live-rec-pi/main/install.sh | sudo LIVE_REC_PI_VERSION=v0.2.0 bash
+```
+
+Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
+
 ## How it behaves
 
 - At boot it waits until a supported mixer and a usable USB drive are both connected, then starts

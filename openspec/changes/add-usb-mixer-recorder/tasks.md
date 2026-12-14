@@ -42,7 +42,7 @@
 
 ## 7. Installer
 
-- [ ] 7.1 Write `install.sh` with the pre-checks, apt deps, release download to a temp dir with atomic move into `/opt/live-rec-pi`, config-if-missing, log dir, unit install and `enable --now`, and the summary; body wrapped in a function called on the last line; verify `shellcheck install.sh` passes and every URL in it starts with `https://`
+- [x] 7.1 Write `install.sh` with the pre-checks, apt deps, release download to a temp dir with atomic move into `/opt/live-rec-pi`, config-if-missing, log dir, unit install and `enable --now`, and the summary; body wrapped in a function called on the last line; verify `shellcheck install.sh` passes and every URL in it starts with `https://`
 - [ ] 7.2 Support `LIVE_REC_PI_VERSION` (default: latest release); verify on the board that a pinned tag installs that version
 - [ ] 7.3 Add a GitHub Actions workflow that builds the release tarball on tag push; verify a test tag produces a release with the tarball attached
 - [ ] 7.4 Document the one-line install and upgrade commands in `README.md`; verify the documented command installs on a freshly flashed Armbian board, the service is active and enabled, and it is running again after a reboot
