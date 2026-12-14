@@ -1,32 +1,25 @@
 """Pick a USB drive to record to. SD card and eMMC are never candidates.
 
-Uses sysfs, /proc/mounts and the mount(2)/umount2(2) system calls through
-ctypes, so no external tools are needed.
+Uses util-linux's lsblk, mount and umount, the only external programs the app runs.
 """
 
-import ctypes
 import dataclasses
-import errno
+import json
 import logging
 import os
-import re
 import shutil
+import subprocess
 
-SYS_BLOCK = "/sys/block"
-PROC_MOUNTS = "/proc/mounts"
-FILESYSTEMS = ("vfat", "exfat", "ext4")
-MS_NOATIME = 1024
-MNT_DETACH = 2
 PROBE_NAME = ".live-rec-pi-probe"
 
 log = logging.getLogger("live_rec_pi")
-_libc = None
 
 
 @dataclasses.dataclass(frozen=True)
 class Partition:
     name: str  # sda1, or sda for a stick formatted without a partition table
     ro: bool
+    mountpoints: tuple = ()
 
     @property
     def dev(self):
@@ -43,88 +36,46 @@ class DriveRejected(Exception):
     """The drive cannot be recorded to; the message says why."""
 
 
-def _read(path, default=""):
+def _run(*args):
+    """Run a util-linux tool; raises DriveRejected if it is missing, hangs or fails."""
     try:
-        with open(path, encoding="utf-8") as f:
-            return f.read().strip()
-    except OSError:
-        return default
-
-
-def _realpath(path):
-    return os.path.realpath(path).replace("\\", "/")
-
-
-def usb_partitions(sys_block=SYS_BLOCK):
-    """Partitions of disks attached over USB, in a stable order."""
-    try:
-        disks = sorted(os.listdir(sys_block))
+        result = subprocess.run(args, capture_output=True, text=True, timeout=30)
     except FileNotFoundError:
-        return []
+        raise DriveRejected(f"{args[0]} not found (install util-linux)") from None
+    except subprocess.TimeoutExpired:
+        raise DriveRejected(f"{' '.join(args)} did not finish") from None
+    if result.returncode != 0:
+        raise DriveRejected(f"{' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout
 
+
+def usb_partitions(lsblk_json):
+    """Partitions of disks attached over USB, in a stable order, from `lsblk --json` output."""
     found = []
-    for disk in disks:
-        disk_dir = os.path.join(sys_block, disk)
-        # A USB disk's sysfs path runs through its USB host and port nodes; mmcblk* never does.
-        if "/usb" not in _realpath(disk_dir):
+    for disk in json.loads(lsblk_json).get("blockdevices", []):
+        if disk.get("tran") != "usb":  # SD and eMMC report mmc or nothing
             continue
-        disk_ro = _read(os.path.join(disk_dir, "ro")) == "1"
-        parts = sorted(e for e in os.listdir(disk_dir)
-                       if os.path.exists(os.path.join(disk_dir, e, "partition")))
-        if not parts:
-            found.append(Partition(disk, disk_ro))
-        for part in parts:
-            found.append(Partition(part, disk_ro or _read(os.path.join(disk_dir, part, "ro")) == "1"))
-    return found
-
-
-def _unescape(field):
-    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), field)
-
-
-def mounts(proc_mounts=PROC_MOUNTS):
-    """{device: [mountpoints]} from /proc/mounts."""
-    table = {}
-    try:
-        with open(proc_mounts, encoding="utf-8") as f:
-            for line in f:
-                fields = line.split()
-                if len(fields) >= 2:
-                    table.setdefault(_unescape(fields[0]), []).append(_unescape(fields[1]))
-    except FileNotFoundError:
-        pass
-    return table
-
-
-def _call(name, *args):
-    global _libc
-    if _libc is None:
-        _libc = ctypes.CDLL("libc.so.6", use_errno=True)  # not find_library: it may spawn ldconfig
-        _libc.mount.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
-                                ctypes.c_ulong, ctypes.c_void_p]
-        _libc.umount2.argtypes = [ctypes.c_char_p, ctypes.c_int]
-    if getattr(_libc, name)(*args) == 0:
-        return 0
-    return ctypes.get_errno()
+        disk_ro = disk.get("ro") in (True, "1")  # boolean in newer lsblk, "1"/"0" in older
+        for part in disk.get("children") or [disk]:
+            found.append(Partition(
+                part["name"],
+                disk_ro or part.get("ro") in (True, "1"),
+                tuple(m for m in part.get("mountpoints") or [] if m)))
+    return sorted(found, key=lambda p: p.name)
 
 
 def mount(dev, target):
     os.makedirs(target, exist_ok=True)
-    errors = []
-    for fs in FILESYSTEMS:
-        err = _call("mount", dev.encode(), target.encode(), fs.encode(), MS_NOATIME, None)
-        if err == 0:
-            log.info("mounted %s at %s (%s)", dev, target, fs)
-            return fs
-        errors.append(f"{fs}: {os.strerror(err)}")
-    raise DriveRejected(f"cannot mount {dev}: {'; '.join(errors)}")
+    _run("mount", "-o", "noatime", dev, target)  # mount detects the filesystem itself
+    log.info("mounted %s at %s", dev, target)
 
 
 def detach(target):
     """Lazy unmount; works even when the device is already gone."""
-    err = _call("umount2", target.encode(), MNT_DETACH)
-    if err not in (0, errno.EINVAL, errno.ENOENT):
-        log.warning("could not detach %s: %s", target, os.strerror(err))
+    try:
+        _run("umount", "-l", target)
+    except DriveRejected:
+        pass  # not mounted: nothing to detach
 
 
 def check_writable(mountpoint):
@@ -146,15 +97,14 @@ def check_free(mountpoint, min_free_mb):
     return free_mb
 
 
-def prepare(partition, cfg, mount_table):
+def prepare(partition, cfg):
     """Mount (if needed) and check a partition. Returns the mountpoint or raises DriveRejected."""
     if partition.ro:
         raise DriveRejected(f"{partition.dev} is read-only")
 
     target = os.path.join(cfg.mount_root, partition.name)
-    mounted = mount_table.get(partition.dev, [])
-    if mounted:
-        mountpoint = mounted[0]
+    if partition.mountpoints:
+        mountpoint = partition.mountpoints[0]
         try:
             check_writable(mountpoint)
         except DriveRejected:
@@ -165,8 +115,7 @@ def prepare(partition, cfg, mount_table):
             mount(partition.dev, target)
             check_writable(target)
     else:
-        if any(target in points for points in mount_table.values()):
-            detach(target)  # stale mount of another device at our mount point
+        detach(target)  # a pulled drive's stale mount may still sit on our mount point
         mount(partition.dev, target)
         mountpoint = target
         check_writable(mountpoint)
@@ -176,16 +125,20 @@ def prepare(partition, cfg, mount_table):
     return mountpoint
 
 
-def select_drive(cfg, sys_block=SYS_BLOCK, proc_mounts=PROC_MOUNTS):
+def select_drive(cfg, lsblk_json=None):
     """(Drive, None) for the first qualifying USB drive, else (None, reason)."""
-    partitions = usb_partitions(sys_block)
+    try:
+        if lsblk_json is None:
+            lsblk_json = _run("lsblk", "--json", "-o", "NAME,TRAN,RO,MOUNTPOINTS")
+        partitions = usb_partitions(lsblk_json)
+    except DriveRejected as e:
+        return None, f"cannot list drives: {e}"
     if not partitions:
         return None, "no USB drive found"
-    table = mounts(proc_mounts)
     reasons = []
     for partition in partitions:
         try:
-            return Drive(partition, prepare(partition, cfg, table)), None
+            return Drive(partition, prepare(partition, cfg)), None
         except DriveRejected as e:
             reasons.append(str(e))
     return None, "; ".join(reasons)

@@ -1,4 +1,4 @@
-"""Helpers that build fake /proc/asound and /sys/block trees in a temp dir."""
+"""Helpers that build fake /proc/asound trees in a temp dir."""
 
 import os
 import tempfile
