@@ -33,6 +33,10 @@ The plan this is built from lives in `openspec/changes/add-usb-mixer-recorder/`.
 
 ## Logs
 
+- `rec.log` in each session folder on the drive: start details (mixer, drive, rate, channels,
+  whether the clock was NTP-synchronised), dropped audio, and why the session ended.
+- `rec_YYYYMMDDHHMMSS.log` in `local_log_dir`: the same lines, kept on the board in case the
+  drive fails. The newest `keep_local_logs` are kept.
 - `waiting.log` in `local_log_dir`: what the recorder is waiting for between sessions.
 - The system journal: `journalctl -u live-rec-pi -f`.
 

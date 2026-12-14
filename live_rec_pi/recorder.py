@@ -7,7 +7,7 @@ import queue
 import threading
 import time
 
-from live_rec_pi import mixer, wav
+from live_rec_pi import logs, mixer, wav
 
 log = logging.getLogger("live_rec_pi")
 PERIODS_PER_SECOND = 10  # 100 ms per ALSA read
@@ -87,11 +87,14 @@ def _report_losses(capture, rate):
 def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSource):
     """Record until the mixer goes away or stop is set. Returns the reason the session ended."""
     folder = create_session_dir(drive.mountpoint)
+    logs.start_session(cfg, folder)
     period = max(1, params.rate // PERIODS_PER_SECOND)
     bits = wav.output_bits(params.format)
     log.info("session %s: %s (%s) %d ch, %d Hz, %s -> %d-bit WAV, drive %s",
              os.path.basename(folder), name, device.card_name, params.channels, params.rate,
              params.format, bits, drive.partition.dev)
+    log.info("drive %s mounted at %s; clock %s", drive.partition.dev, drive.mountpoint,
+             "NTP-synchronised" if logs.ntp_synchronized() else "NOT synchronised (no network time yet)")
 
     files = [wav.WavFile(os.path.join(folder, f"{c + 1:02d}-channel.wav"), params.rate, bits)
              for c in range(params.channels)]
@@ -103,6 +106,7 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
         for f in files:
             f.flush()
         _report_losses(capture, params.rate)
+        logs.sync()
 
     next_flush = time.monotonic() + cfg.flush_interval_s
     try:
@@ -130,7 +134,11 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
         _report_losses(capture, params.rate)
 
     if stop.is_set():
-        return "service stopped"
-    if not mixer.card_present(device):
-        return "audio device removed"
-    return f"audio read error: {capture.error}"
+        reason = "service stopped"
+    elif not mixer.card_present(device):
+        reason = "audio device removed"
+    else:
+        reason = f"audio read error: {capture.error}"
+    log.info("session ended: %s", reason)
+    logs.end_session()
+    return reason

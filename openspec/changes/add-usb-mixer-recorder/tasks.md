@@ -30,9 +30,9 @@
 
 ## 5. Logging
 
-- [ ] 5.1 Implement session logging to `<session>/rec.log`, `<local_log_dir>/<session-name>.log` and the journal, `fsync`ed on the flush tick and at session end, with start details (mixer, drive, rate, channels, NTP sync state from `/run/systemd/timesync/synchronized`); verify a unit test that both files contain the same lines
-- [ ] 5.2 Make a failing drive-side log handler drop out without stopping the other outputs; verify a unit test where the drive log raises EIO and the local log keeps receiving lines
-- [ ] 5.3 Implement retention keeping the newest `keep_local_logs` session logs; verify a unit test with 101 files leaves 100
+- [x] 5.1 Implement session logging to `<session>/rec.log`, `<local_log_dir>/<session-name>.log` and the journal, `fsync`ed on the flush tick and at session end, with start details (mixer, drive, rate, channels, NTP sync state from `/run/systemd/timesync/synchronized`); verify a unit test that both files contain the same lines
+- [x] 5.2 Make a failing drive-side log handler drop out without stopping the other outputs; verify a unit test where the drive log raises EIO and the local log keeps receiving lines
+- [x] 5.3 Implement retention keeping the newest `keep_local_logs` session logs; verify a unit test with 101 files leaves 100
 
 ## 6. Session end and restart
 

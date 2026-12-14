@@ -85,7 +85,9 @@ class SessionTest(unittest.TestCase):
 
     def run_session(self, chunks, slow_flush_s):
         drive = storage.Drive(storage.Partition("sda1", False), tempfile.mkdtemp())
-        cfg = config.Config(buffer_seconds=1, flush_interval_s=0)  # queue of 10 periods, flush every loop
+        self.local = tempfile.mkdtemp()
+        cfg = config.Config(buffer_seconds=1, flush_interval_s=0,  # queue of 10 periods, flush every loop
+                            local_log_dir=self.local)
         real_flush = wav.WavFile.flush
         first = threading.Event()
 
@@ -109,7 +111,11 @@ class SessionTest(unittest.TestCase):
 
     def test_nothing_lost_within_buffer(self):
         reason, folder, output = self.run_session(chunks=8, slow_flush_s=0.3)
-        self.assertEqual(sorted(os.listdir(folder)), ["01-channel.wav", "02-channel.wav", "03-channel.wav"])
+        self.assertEqual(sorted(os.listdir(folder)),
+                         ["01-channel.wav", "02-channel.wav", "03-channel.wav", "rec.log"])
+        with open(os.path.join(folder, "rec.log"), encoding="utf-8") as f:
+            self.assertIn("session ended: audio device removed", f.read())
+        self.assertEqual(os.listdir(self.local), [os.path.basename(folder) + ".log"])
         self.assertEqual(self.frames(folder, 1), 800)
         self.assertNotIn("dropped", output)
         self.assertEqual(reason, "audio device removed")  # card9 does not exist here

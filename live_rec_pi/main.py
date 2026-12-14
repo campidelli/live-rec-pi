@@ -33,8 +33,7 @@ def find_ready(cfg):
 
 
 def record(cfg, device, name, params, drive, stop):
-    reason = recorder.run_session(cfg, device, name, params, drive, stop)
-    log.info("session ended: %s", reason)
+    recorder.run_session(cfg, device, name, params, drive, stop)
 
 
 def main(argv=None):
