@@ -1,5 +1,6 @@
 import ast
 import dataclasses
+import os
 import pathlib
 import re
 import subprocess
@@ -9,13 +10,14 @@ import unittest
 from live_rec_pi import config
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PACKAGE = ROOT / "live_rec_pi"
+PACKAGE = ROOT / "src" / "live_rec_pi"
 
 
 class PackageTest(unittest.TestCase):
     def test_help_runs(self):
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"))
         result = subprocess.run([sys.executable, "-m", "live_rec_pi", "--help"],
-                                cwd=ROOT, capture_output=True, text=True)
+                                cwd=ROOT, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--config", result.stdout)
 

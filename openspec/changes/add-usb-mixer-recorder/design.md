@@ -69,7 +69,7 @@ The writer thread flushes and `fsync`s the file handlers on the same tick as aud
 Read with stdlib `tomllib` (Python 3.11+, which Armbian bookworm ships). Every key has a built-in default so the service runs with no config file. Keys: `poll_interval_s` (2), `flush_interval_s` (10), `buffer_seconds` (10), `min_free_mb` (1024), `local_log_dir` (`/var/lib/live-rec-pi/logs`), `keep_local_logs` (100), `waiting_log_max_kb` (1024), `mount_root` (`/media/live-rec-pi`), `supported_devices` (list of `{name, patterns}`; by default one entry, `XR18`, with patterns `XR18`, `X18`, `XAIR`, `X AIR`).
 
 ### Service: one Python package + systemd unit
-`Restart=always` so a crash returns to WAITING after a few seconds. No .deb packaging in this change.
+The package uses the standard src layout, `src/live_rec_pi/`; the unit sets `PYTHONPATH=/opt/live-rec-pi/src`. `Restart=always` so a crash returns to WAITING after a few seconds. No .deb packaging in this change.
 
 ### Installer: `install.sh` in the repo root, run via `curl | sudo bash`
 The user runs `curl -fsSL https://raw.githubusercontent.com/campidelli/live-rec-pi/main/install.sh | sudo bash`. The script is bash because it runs before the app's Python dependencies exist; it is the only place OS tools are used. Steps:
