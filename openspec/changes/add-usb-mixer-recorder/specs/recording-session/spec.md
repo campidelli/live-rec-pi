@@ -29,7 +29,7 @@ Each session SHALL be written to a new folder at the root of the selected drive 
 - **THEN** the session uses `rec_20261214143802`
 
 ### Requirement: One WAV file per channel
-The system SHALL record every channel the mixer sends over USB, each to its own WAV file named `<NN>-channel.wav`, where `NN` is the 1-based channel number padded to two digits. Files SHALL use the mixer's current sample rate at 24-bit resolution.
+The system SHALL record every channel the mixer sends over USB, each to its own WAV file named `<NN>-channel.wav`, where `NN` is the 1-based channel number padded to two digits. Files SHALL use the sample rate chosen in `device-detection`, at 24-bit resolution when capture is 32-bit or 24-bit and 16-bit when capture is 16-bit.
 
 #### Scenario: XR18 session files
 - **WHEN** a session records from the XR18

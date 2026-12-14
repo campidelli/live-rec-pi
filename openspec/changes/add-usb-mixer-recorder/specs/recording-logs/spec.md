@@ -14,11 +14,11 @@ Each session folder SHALL contain a `rec.log` file recording at least: session s
 - **THEN** `rec.log` in the session folder contains the start details and the end reason
 
 ### Requirement: Session log mirror on the board
-For each session, the system SHALL write the same log lines to `rec_YYYYMMDDHHMMSS.log` in a configurable local directory on the board (default `/var/lib/pi-recorder/logs/`), using the session folder's exact name. The directory SHALL be on persistent storage, not RAM-backed.
+For each session, the system SHALL write the same log lines to `rec_YYYYMMDDHHMMSS.log` in a configurable local directory on the board (default `/var/lib/live-rec-pi/logs/`), using the session folder's exact name. The directory SHALL be on persistent storage, not RAM-backed.
 
 #### Scenario: Drive pulled mid-session
 - **WHEN** the drive is removed during session `rec_20261214143800`
-- **THEN** `/var/lib/pi-recorder/logs/rec_20261214143800.log` contains the session's log lines including the drive-loss reason
+- **THEN** `/var/lib/live-rec-pi/logs/rec_20261214143800.log` contains the session's log lines including the drive-loss reason
 
 #### Scenario: Folder name was bumped
 - **WHEN** the session folder became `rec_20261214143802` because earlier names were taken

@@ -1,0 +1,35 @@
+# On a version tag (v*), test, build live-rec-pi.tar.gz and publish it as a GitHub release.
+# install.sh downloads that asset, so its name must stay live-rec-pi.tar.gz.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # create the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"  # the oldest version install.sh accepts
+      - name: Test
+        run: |
+          python -m pip install numpy
+          python -m unittest discover -s tests
+      - name: Build tarball
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          sed -i "s/^__version__ = .*/__version__ = \"${TAG}\"/" live_rec_pi/__init__.py
+          tar -czf live-rec-pi.tar.gz --exclude=__pycache__ live_rec_pi live-rec-pi.service config.default.toml
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" live-rec-pi.tar.gz --title "$TAG" --generate-notes
