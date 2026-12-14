@@ -4,7 +4,7 @@ After=local-fs.target sound.target
 
 [Service]
 ExecStart=/usr/bin/python3 -m live_rec_pi
-Environment=PYTHONPATH=/opt/live-rec-pi
+Environment=PYTHONPATH=/opt/live-rec-pi/src
 WorkingDirectory=/opt/live-rec-pi
 Restart=always
 RestartSec=3

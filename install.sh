@@ -60,7 +60,7 @@ main() {
     fetch -o "$tmp/$ASSET" "$url" || fail "download failed: $url"
     mkdir "$tmp/app"
     tar -xzf "$tmp/$ASSET" -C "$tmp/app" || fail "the download is not a valid archive"
-    [ -f "$tmp/app/live_rec_pi/__init__.py" ] || fail "the download is not a live-rec-pi release"
+    [ -f "$tmp/app/src/live_rec_pi/__init__.py" ] || fail "the download is not a live-rec-pi release"
 
     # Stage next to APP_DIR so the swap is a rename; a failed download never touches the installed app.
     rm -rf "$APP_DIR.new" "$APP_DIR.old"
@@ -83,7 +83,7 @@ main() {
     systemctl restart live-rec-pi
 
     echo
-    echo "live-rec-pi $(PYTHONPATH="$APP_DIR" python3 -m live_rec_pi --version) installed"
+    echo "live-rec-pi $(PYTHONPATH="$APP_DIR/src" python3 -m live_rec_pi --version) installed"
     echo "service: $(systemctl is-active live-rec-pi), $(systemctl is-enabled live-rec-pi) at boot"
     echo "config:  $CONFIG"
     echo "logs:    $LOG_DIR, and journalctl -u live-rec-pi"

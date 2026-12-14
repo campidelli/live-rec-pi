@@ -67,5 +67,7 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 Runs on Python 3.11+. Tests use only the standard library plus numpy:
 
 ```bash
-python -m unittest discover -s tests
+PYTHONPATH=src python -m unittest discover -s tests
 ```
+
+The code lives in `src/live_rec_pi/`. On Windows PowerShell, set `$env:PYTHONPATH = "src"` first.

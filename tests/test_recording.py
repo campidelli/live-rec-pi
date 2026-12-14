@@ -1,5 +1,6 @@
 import datetime
 import errno
+import logging
 import os
 import struct
 import tempfile
@@ -130,13 +131,15 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(output.count("buffer full"), lost // 100)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class DriveLossTest(unittest.TestCase):
     PARAMS = SessionTest.PARAMS
     DEVICE = SessionTest.DEVICE
+
+    def setUp(self):
+        logger = logging.getLogger("live_rec_pi")  # INFO, as logs.setup() sets it in the service
+        self.addCleanup(logger.setLevel, logger.level)
+        logger.setLevel(logging.INFO)
 
     def lose_drive(self, err, after_writes=20):
         mount_root = tempfile.mkdtemp()
@@ -191,3 +194,7 @@ class DriveLossTest(unittest.TestCase):
             reason = recorder.run_session(config.Config(local_log_dir=tempfile.mkdtemp()), self.DEVICE,
                                           "XR18", self.PARAMS, drive, threading.Event(), None)
         self.assertTrue(reason.startswith("drive write failed") or reason.startswith("drive removed"))
+
+
+if __name__ == "__main__":
+    unittest.main()
