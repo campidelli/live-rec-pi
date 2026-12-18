@@ -125,6 +125,9 @@ def prepare(partition, cfg):
     return mountpoint
 
 
+NO_DRIVE = "no USB drive found"  # nothing plugged in; any other reason means a drive was rejected
+
+
 def select_drive(cfg, lsblk_json=None):
     """(Drive, None) for the first qualifying USB drive, else (None, reason)."""
     try:
@@ -134,7 +137,7 @@ def select_drive(cfg, lsblk_json=None):
     except DriveRejected as e:
         return None, f"cannot list drives: {e}"
     if not partitions:
-        return None, "no USB drive found"
+        return None, NO_DRIVE
     reasons = []
     for partition in partitions:
         try:

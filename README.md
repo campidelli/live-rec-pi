@@ -38,6 +38,24 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 - Unplugging the mixer or the drive, or the drive filling up, ends the session; plugging it back
   in starts a new one.
 
+## Status LEDs
+
+The board's two LEDs show what the recorder is doing (the names default to the Orange Pi Zero3's
+`green:power` and `red:status`; see `led_green` and `led_red`):
+
+| State | Green | Red |
+|---|---|---|
+| Running, not recording (no mixer or no drive) | solid | solid |
+| Recording | blinking | off |
+| Error | off | blinking |
+
+An error is either a session that ended badly (the drive filled up or was removed, or the audio could
+not be read or opened), which stays on until the next recording starts, or a drive that is plugged in
+but cannot be used (full, read-only, cannot be mounted), which shows while the mixer is connected and
+goes when the drive is unplugged. No drive plugged in at all is not an error, and neither is
+unplugging the mixer or stopping the service. When the service stops cleanly the LEDs go back to how they were
+(power LED on, status LED heartbeat). A board without these LEDs is fine: they are just not used.
+
 ## Channel names from the network
 
 If the mixer is also on the same network as the board (Ethernet or Wi-Fi), the recorder reads the
@@ -77,6 +95,8 @@ channel names from it and puts them in the file names: channel 1 named `Guitar` 
 | `network_interval_s` | `10` | Seconds between looks at the network for the mixer, and then between checks that it is still there; at least `1` |
 | `mixer_ip` | empty | The mixer's address on the network. Empty means find it by broadcast; set it when more than one mixer is on the network, or the broadcast does not reach it |
 | `mount_root` | `/media/live-rec-pi` | USB drives are mounted under here |
+| `led_green` | `green:power` | Name of the green LED under `/sys/class/leds`; empty means it is not used (see Status LEDs) |
+| `led_red` | `red:status` | Name of the red LED under `/sys/class/leds`; empty means it is not used |
 | `supported_devices` | XR18: `XR18`, `X18`, `XAIR`, `X AIR` | A capture device is the mixer when its ALSA card ID, card name or device name contains one of the patterns, ignoring case |
 
 ## Logs

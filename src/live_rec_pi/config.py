@@ -24,6 +24,8 @@ class Config:
     network_interval_s: float = 10
     mixer_ip: str = ""
     mount_root: str = "/media/live-rec-pi"
+    led_green: str = "green:power"
+    led_red: str = "red:status"
     supported_devices: list = dataclasses.field(default_factory=_xr18)
 
 
