@@ -61,12 +61,12 @@ class RetentionTest(unittest.TestCase):
             path = os.path.join(directory, f"rec_2026121400{i:04d}.log")
             open(path, "w").close()
             os.utime(path, (now - 1000 + i, now - 1000 + i))
-        open(os.path.join(directory, "waiting.log"), "w").close()
+        open(os.path.join(directory, "live-rec-pi.log"), "w").close()
         logs.prune_local_logs(directory, 100)
         remaining = sorted(os.listdir(directory))
-        self.assertEqual(len(remaining), 101)  # 100 session logs + waiting.log
+        self.assertEqual(len(remaining), 101)  # 100 session logs + live-rec-pi.log
         self.assertNotIn("rec_20261214000000.log", remaining)  # the oldest went
-        self.assertIn("waiting.log", remaining)
+        self.assertIn("live-rec-pi.log", remaining)
 
 
 if __name__ == "__main__":

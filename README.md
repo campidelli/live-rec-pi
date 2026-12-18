@@ -47,7 +47,7 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 | `min_free_mb` | `1024` | A drive with less free space than this is treated as full |
 | `local_log_dir` | `/var/lib/live-rec-pi/logs` | Logs on the board's own storage (not the RAM-backed `/var/log`) |
 | `keep_local_logs` | `100` | Newest session logs kept in `local_log_dir` |
-| `waiting_log_max_kb` | `1024` | Size cap of `waiting.log` |
+| `waiting_log_max_kb` | `1024` | Size cap of `live-rec-pi.log` |
 | `mount_root` | `/media/live-rec-pi` | USB drives are mounted under here |
 | `supported_devices` | XR18: `XR18`, `X18`, `XAIR`, `X AIR` | A capture device is the mixer when its ALSA card ID, card name or device name contains one of the patterns, ignoring case |
 
@@ -57,7 +57,9 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
   whether the clock was NTP-synchronised), dropped audio, and why the session ended.
 - `rec_YYYYMMDDHHMMSS.log` in `local_log_dir`: the same lines, kept on the board in case the
   drive fails. The newest `keep_local_logs` are kept.
-- `waiting.log` in `local_log_dir`: what the recorder is waiting for between sessions.
+- `live-rec-pi.log` in `local_log_dir`: the main log, written all the time. It shows whether the
+  recorder is recording or not and why, when a mixer and a drive are found, and for each session the
+  channel count, the output folder and file names, how long it recorded and why it stopped.
 - The system journal: `journalctl -u live-rec-pi -f`.
 
 ## Development

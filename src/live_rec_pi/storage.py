@@ -138,7 +138,11 @@ def select_drive(cfg, lsblk_json=None):
     reasons = []
     for partition in partitions:
         try:
-            return Drive(partition, prepare(partition, cfg)), None
+            mountpoint = prepare(partition, cfg)
         except DriveRejected as e:
             reasons.append(str(e))
+            continue
+        free_gb = shutil.disk_usage(mountpoint).free / 2**30
+        log.info("USB drive found: %s, %.1f GB free", partition.dev, free_gb)
+        return Drive(partition, mountpoint), None
     return None, "; ".join(reasons)
