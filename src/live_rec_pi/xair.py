@@ -19,7 +19,6 @@ log = logging.getLogger("live_rec_pi")
 
 PORT = 10024
 INPUT_CHANNELS = 16  # /ch/01 .. /ch/16; an XR18's USB stream adds two aux channels with no name here
-RETRY_S = 10  # between looks at the network: for the mixer, then to see whether it is still there
 _CHANNEL_NAME = re.compile(r"^/ch/(\d\d)/config/name$")
 
 
@@ -165,7 +164,7 @@ def find_mixer(cfg, model, cancel):
 
 
 class ChannelNameFinder(threading.Thread):
-    """Looks at the network every RETRY_S seconds for as long as the session lasts.
+    """Looks at the network every cfg.network_interval_s seconds for as long as the session lasts.
 
     Until the mixer is found it reads its channel names. After that it only logs when the mixer
     drops off the network and when it comes back: the names it read are kept for the rest of the
@@ -199,11 +198,11 @@ class ChannelNameFinder(threading.Thread):
                     self._names, self._present = names, True
                 elif reason != last_reason:  # said once, not at every retry
                     log.info("Channel names not loaded: %s; recording goes on with default file names, "
-                             "looking again every %d s", reason, RETRY_S)
+                             "looking again every %g s", reason, self.cfg.network_interval_s)
                     last_reason = reason
             else:
                 self._watch()
-            self._cancel.wait(RETRY_S)
+            self._cancel.wait(self.cfg.network_interval_s)
 
     def _watch(self):
         """Log when the mixer drops off the network and when it is back, possibly at another address."""
@@ -218,8 +217,8 @@ class ChannelNameFinder(threading.Thread):
             self._mixer = mixer
         else:
             log.info('%s "%s" at %s no longer answers on the network; recording and the file names '
-                     'carry on, looking again every %d s', self._mixer.model, self._mixer.name,
-                     self._mixer.ip, RETRY_S)
+                     'carry on, looking again every %g s', self._mixer.model, self._mixer.name,
+                     self._mixer.ip, self.cfg.network_interval_s)
         self._present = bool(mixer)
 
     def _attempt(self):

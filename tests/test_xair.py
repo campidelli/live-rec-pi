@@ -83,12 +83,11 @@ class FinderTest(unittest.TestCase):
 
     def test_finder_keeps_the_names_and_logs_when_the_mixer_goes_and_comes_back(self):
         fake = FakeXAirMixer(["Kick", "Snare"] + [""] * 14)
-        cfg = config.Config(network_timeout_s=0.3, mixer_ip="127.0.0.1")
+        cfg = config.Config(network_timeout_s=0.3, network_interval_s=0.1, mixer_ip="127.0.0.1")
         port = fake.port
         real_probe, real_read = xair.probe, xair.read_channel_names
         finder = xair.ChannelNameFinder(cfg, "XR18", 18)
-        with mock.patch.object(xair, "RETRY_S", 0.1), \
-                mock.patch.object(xair, "probe", lambda *a, **k: real_probe(*a, **{**k, "port": port})), \
+        with mock.patch.object(xair, "probe", lambda *a, **k: real_probe(*a, **{**k, "port": port})), \
                 mock.patch.object(xair, "read_channel_names", lambda *a, **k: real_read(*a, **{**k, "port": port})), \
                 self.assertLogs("live_rec_pi", logging.INFO) as logs:
             self.assertIsNone(finder.channel_names())
