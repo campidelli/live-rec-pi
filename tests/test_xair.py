@@ -74,21 +74,40 @@ class FindMixerTest(unittest.TestCase):
 
 
 class FinderTest(unittest.TestCase):
-    def test_finder_keeps_the_names_after_the_mixer_goes_away(self):
+    def wait_for(self, condition, what):
+        for _ in range(100):
+            if condition():
+                return
+            threading.Event().wait(0.05)
+        self.fail(f"timed out waiting for {what}")
+
+    def test_finder_keeps_the_names_and_logs_when_the_mixer_goes_and_comes_back(self):
         fake = FakeXAirMixer(["Kick", "Snare"] + [""] * 14)
-        cfg = config.Config(network_timeout_s=0.6, mixer_ip="127.0.0.1")
+        cfg = config.Config(network_timeout_s=0.3, mixer_ip="127.0.0.1")
+        port = fake.port
         real_probe, real_read = xair.probe, xair.read_channel_names
-        with mock.patch.object(xair, "probe", lambda *a, **k: real_probe(*a, **{**k, "port": fake.port})), \
-                mock.patch.object(xair, "read_channel_names",
-                                    lambda *a, **k: real_read(*a, **{**k, "port": fake.port})):
-            finder = xair.ChannelNameFinder(cfg, "XR18", 18)
+        finder = xair.ChannelNameFinder(cfg, "XR18", 18)
+        with mock.patch.object(xair, "RETRY_S", 0.1), \
+                mock.patch.object(xair, "probe", lambda *a, **k: real_probe(*a, **{**k, "port": port})), \
+                mock.patch.object(xair, "read_channel_names", lambda *a, **k: real_read(*a, **{**k, "port": port})), \
+                self.assertLogs("live_rec_pi", logging.INFO) as logs:
             self.assertIsNone(finder.channel_names())
             finder.start()
-            finder.join(timeout=5)
-        fake.close()  # the mixer drops off the network
-        self.assertEqual(finder.channel_names()[:3], ["Kick", "Snare", ""])
-        self.assertEqual(len(finder.channel_names()), 16)  # the two USB aux channels have no name here
+            self.wait_for(lambda: finder.channel_names() is not None, "the names")
+            fake.close()  # the mixer drops off the network
+            self.wait_for(lambda: any("no longer answers" in l for l in logs.output), "the loss to be logged")
+            self.assertEqual(finder.channel_names()[:3], ["Kick", "Snare", ""])  # kept
+            self.assertEqual(len(finder.channel_names()), 16)  # the two USB aux channels have no name here
+            back = FakeXAirMixer(["Other"] * 16)  # and comes back, on another port in this test
+            self.addCleanup(back.close)
+            port = back.port
+            self.wait_for(lambda: any("is back on the network" in l for l in logs.output), "the return to be logged")
+            self.assertEqual(finder.channel_names()[0], "Kick")  # still the names read first
+            finder.stop()
         self.assertFalse(finder.is_alive())
+        text = "\n".join(logs.output)
+        self.assertIn('found on the network at 127.0.0.1', text)
+        self.assertIn("channel names: 1 Kick, 2 Snare", text)
 
     def test_finder_gives_up_when_stopped(self):
         cfg = config.Config(network_timeout_s=0.2, mixer_ip="127.0.0.1")
