@@ -37,6 +37,10 @@ class ConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "flush_interval"):
             config.load(self.write("flush_interval = 5\n"))
 
+    def test_network_interval_cannot_be_a_busy_loop(self):
+        with self.assertRaisesRegex(ValueError, "network_interval_s"):
+            config.load(self.write("network_interval_s = 0\n"))
+
     def test_device_entry_needs_patterns(self):
         with self.assertRaises(ValueError):
             config.load(self.write('[[supported_devices]]\nname = "X32"\n'))

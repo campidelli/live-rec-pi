@@ -21,6 +21,7 @@ class Config:
     waiting_log_max_kb: int = 1024
     stats_interval_s: float = 900
     network_timeout_s: float = 3
+    network_interval_s: float = 10
     mixer_ip: str = ""
     mount_root: str = "/media/live-rec-pi"
     supported_devices: list = dataclasses.field(default_factory=_xr18)
@@ -43,4 +44,7 @@ def load(path=DEFAULT_PATH):
         if not entry.get("name") or not entry.get("patterns"):
             raise ValueError(f"{path}: each supported_devices entry needs name and patterns")
 
-    return Config(**values)
+    cfg = Config(**values)
+    if cfg.network_interval_s < 1:
+        raise ValueError(f"{path}: network_interval_s must be at least 1")
+    return cfg

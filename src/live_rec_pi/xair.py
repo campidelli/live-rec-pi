@@ -19,7 +19,6 @@ log = logging.getLogger("live_rec_pi")
 
 PORT = 10024
 INPUT_CHANNELS = 16  # /ch/01 .. /ch/16; an XR18's USB stream adds two aux channels with no name here
-RETRY_S = 10  # between attempts while the mixer is not found on the network yet
 _CHANNEL_NAME = re.compile(r"^/ch/(\d\d)/config/name$")
 
 
@@ -165,10 +164,13 @@ def find_mixer(cfg, model, cancel):
 
 
 class ChannelNameFinder(threading.Thread):
-    """Looks for the mixer on the network until it has the channel names, or until stopped.
+    """Looks at the network every cfg.network_interval_s seconds for as long as the session lasts.
 
-    Started with a session and stopped when it ends. Once the names are read they are kept for
-    the rest of the session, whatever happens to the network after.
+    Until the mixer is found it reads its channel names. After that it only logs when the mixer
+    drops off the network and when it comes back: the names it read are kept for the rest of the
+    session, whatever happens to the network.
+
+    Started with a session and stopped when it ends.
     """
 
     def __init__(self, cfg, model, channels):
@@ -176,6 +178,8 @@ class ChannelNameFinder(threading.Thread):
         self.cfg, self.model, self.channels = cfg, model, channels
         self._cancel = threading.Event()
         self._names = None
+        self._mixer = None  # the mixer the names came from
+        self._present = False  # whether it answered the last time it was asked
 
     def channel_names(self):
         """One name per channel ("" for none) once they have been read, else None."""
@@ -188,15 +192,34 @@ class ChannelNameFinder(threading.Thread):
     def run(self):
         last_reason = None
         while not self._cancel.is_set():
-            names, reason = self._attempt()
-            if names is not None:
-                self._names = names
-                return
-            if reason != last_reason:  # said once, not at every retry
-                log.info("Channel names not loaded: %s; recording goes on with default file names, "
-                         "trying again every %d s", reason, RETRY_S)
-                last_reason = reason
-            self._cancel.wait(RETRY_S)
+            if self._names is None:
+                names, reason = self._attempt()
+                if names is not None:
+                    self._names, self._present = names, True
+                elif reason != last_reason:  # said once, not at every retry
+                    log.info("Channel names not loaded: %s; recording goes on with default file names, "
+                             "looking again every %g s", reason, self.cfg.network_interval_s)
+                    last_reason = reason
+            else:
+                self._watch()
+            self._cancel.wait(self.cfg.network_interval_s)
+
+    def _watch(self):
+        """Log when the mixer drops off the network and when it is back, possibly at another address."""
+        if self._present:
+            mixer = probe(self._mixer.ip, self.model, self.cfg.network_timeout_s, cancel=self._cancel)
+        else:
+            mixer = find_mixer(self.cfg, self.model, self._cancel)[0]
+        if self._cancel.is_set() or bool(mixer) == self._present:
+            return
+        if mixer:
+            log.info('%s "%s" is back on the network at %s', mixer.model, mixer.name, mixer.ip)
+            self._mixer = mixer
+        else:
+            log.info('%s "%s" at %s no longer answers on the network; recording and the file names '
+                     'carry on, looking again every %g s', self._mixer.model, self._mixer.name,
+                     self._mixer.ip, self.cfg.network_interval_s)
+        self._present = bool(mixer)
 
     def _attempt(self):
         mixer, reason = find_mixer(self.cfg, self.model, self._cancel)
@@ -209,4 +232,5 @@ class ChannelNameFinder(threading.Thread):
         named = ", ".join(f"{n} {name}" for n, name in enumerate(names, 1) if name) or "none set on the mixer"
         log.info('%s "%s" found on the network at %s (firmware %s); channel names: %s',
                  mixer.model, mixer.name, mixer.ip, mixer.firmware, named)
+        self._mixer = mixer
         return names, None
