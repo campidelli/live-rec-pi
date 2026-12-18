@@ -19,6 +19,7 @@ class Config:
     local_log_dir: str = "/var/lib/live-rec-pi/logs"
     keep_local_logs: int = 100
     waiting_log_max_kb: int = 1024
+    stats_interval_s: float = 900
     mount_root: str = "/media/live-rec-pi"
     supported_devices: list = dataclasses.field(default_factory=_xr18)
 

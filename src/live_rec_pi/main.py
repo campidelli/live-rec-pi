@@ -5,7 +5,7 @@ import logging
 import signal
 import threading
 
-from live_rec_pi import __version__, config, logs, mixer, recorder, storage
+from live_rec_pi import __version__, config, logs, mixer, recorder, storage, sysinfo
 
 log = logging.getLogger("live_rec_pi")
 
@@ -47,6 +47,8 @@ def main(argv=None):
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     log.info("live-rec-pi %s started", __version__)
+    if cfg.stats_interval_s > 0:
+        sysinfo.StatsReporter(cfg, stop).start()
 
     last_reason = None
     try:
