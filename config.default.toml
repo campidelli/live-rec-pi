@@ -13,6 +13,8 @@ network_timeout_s = 3        # seconds to wait for the mixer on the network to a
 network_interval_s = 10      # seconds between looks at the network for the mixer, and between checks that it is still there (at least 1)
 mixer_ip = ""                # the mixer's address on the network; empty = find it by broadcast
 mount_root = "/media/live-rec-pi"             # USB drives are mounted under here
+led_green = "green:power"    # name under /sys/class/leds of the green LED; empty = not used
+led_red = "red:status"       # same for the red LED
 
 # A capture device is the mixer when its ALSA card ID, card name or device
 # name contains one of the patterns (case is ignored). First match wins.

@@ -109,11 +109,13 @@ def _release(cfg, drive):
         storage.detach(drive.mountpoint)
 
 
-def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSource, channel_names=None):
+def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSource, channel_names=None,
+                on_recording=None):
     """Record until the mixer goes away, the drive is lost or stop is set. Returns why it ended.
 
     channel_names, when given, is called while recording and returns one name per channel as soon
     as they are known (else None); the files are then renamed to carry them.
+    on_recording, when given, is called once audio is being captured.
     """
     try:
         folder = create_session_dir(drive.mountpoint)
@@ -152,6 +154,8 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
             started = time.monotonic()
             log.info("Recording started: %d channels to %s (%s ... %s)",
                      params.channels, folder, names[0], names[-1])
+            if on_recording:
+                on_recording()
             _write_loop(cfg, params, files, capture, q, stop, folder, channel_names)
     except OSError as e:  # a write or fsync to the drive failed
         drive_error = e
