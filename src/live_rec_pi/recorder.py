@@ -5,6 +5,7 @@ import errno
 import logging
 import os
 import queue
+import re
 import threading
 import time
 
@@ -24,6 +25,15 @@ def create_session_dir(root, now=None):
             return path
         except FileExistsError:
             stamp += datetime.timedelta(seconds=1)
+
+
+def channel_filename(number, name=""):
+    """01-guitar.wav for channel 1 named "guitar"; 01-channel.wav without a name.
+
+    The name is made safe for FAT and exFAT drives: other characters become "_".
+    """
+    safe = re.sub(r"[^\w+.-]+", "_", name.strip()).strip("._-")[:40]
+    return f"{number:02d}-{safe or 'channel'}.wav"
 
 
 class AlsaSource:
@@ -99,8 +109,12 @@ def _release(cfg, drive):
         storage.detach(drive.mountpoint)
 
 
-def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSource):
-    """Record until the mixer goes away, the drive is lost or stop is set. Returns why it ended."""
+def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSource, channel_names=None):
+    """Record until the mixer goes away, the drive is lost or stop is set. Returns why it ended.
+
+    channel_names, when given, is called while recording and returns one name per channel as soon
+    as they are known (else None); the files are then renamed to carry them.
+    """
     try:
         folder = create_session_dir(drive.mountpoint)
         logs.start_session(cfg, folder)
@@ -121,7 +135,7 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
 
     files, capture, drive_error, reason, started = [], None, None, None, None
     try:
-        names = [f"{c + 1:02d}-channel.wav" for c in range(params.channels)]
+        names = [channel_filename(c + 1) for c in range(params.channels)]
         files = [wav.WavFile(os.path.join(folder, n), params.rate, bits) for n in names]
         try:
             source = source_factory(device, params, period)
@@ -134,7 +148,7 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
             started = time.monotonic()
             log.info("Recording started: %d channels to %s (%s ... %s)",
                      params.channels, folder, names[0], names[-1])
-            _write_loop(cfg, params, files, capture, q, stop)
+            _write_loop(cfg, params, files, capture, q, stop, folder, channel_names)
     except OSError as e:  # a write or fsync to the drive failed
         drive_error = e
     finally:
@@ -171,9 +185,25 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
     return reason
 
 
-def _write_loop(cfg, params, files, capture, q, stop):
+def _name_files(folder, files, names):
+    """Rename the files to carry the channel names; a failure is logged and recording goes on."""
+    try:
+        for number, (f, name) in enumerate(zip(files, names), 1):
+            new = os.path.join(folder, channel_filename(number, name))
+            if new != f.path:
+                f.rename(new)
+    except OSError as e:
+        log.warning("could not rename the files to the channel names: %s", e.strerror or e)
+        return
+    log.info("Files named after the mixer channels: %s", ", ".join(os.path.basename(f.path) for f in files))
+
+
+def _write_loop(cfg, params, files, capture, q, stop, folder, channel_names):
     next_flush = time.monotonic() + cfg.flush_interval_s
     while not stop.is_set():
+        if channel_names and (names := channel_names()):
+            channel_names = None  # once: the names are kept for the rest of the session
+            _name_files(folder, files, names)
         try:
             data = q.get(timeout=0.2)
         except queue.Empty:

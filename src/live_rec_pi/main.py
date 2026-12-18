@@ -5,7 +5,7 @@ import logging
 import signal
 import threading
 
-from live_rec_pi import __version__, config, logs, mixer, recorder, storage, sysinfo
+from live_rec_pi import __version__, config, logs, mixer, recorder, storage, sysinfo, xair
 
 log = logging.getLogger("live_rec_pi")
 
@@ -33,7 +33,17 @@ def find_ready(cfg):
 
 
 def record(cfg, device, name, params, drive, stop):
-    recorder.run_session(cfg, device, name, params, drive, stop)
+    """One session. The mixer is looked for on the network for as long as it lasts, to name the files."""
+    finder = None
+    if cfg.network_timeout_s > 0:
+        finder = xair.ChannelNameFinder(cfg, name, params.channels)
+        finder.start()
+    try:
+        recorder.run_session(cfg, device, name, params, drive, stop,
+                             channel_names=finder.channel_names if finder else None)
+    finally:
+        if finder:
+            finder.stop()  # the session is over, so the mixer is let go of on the network too
 
 
 def main(argv=None):

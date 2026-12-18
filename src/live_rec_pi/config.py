@@ -20,6 +20,8 @@ class Config:
     keep_local_logs: int = 100
     waiting_log_max_kb: int = 1024
     stats_interval_s: float = 900
+    network_timeout_s: float = 3
+    mixer_ip: str = ""
     mount_root: str = "/media/live-rec-pi"
     supported_devices: list = dataclasses.field(default_factory=_xr18)
 

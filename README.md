@@ -38,6 +38,24 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 - Unplugging the mixer or the drive, or the drive filling up, ends the session; plugging it back
   in starts a new one.
 
+## Channel names from the network
+
+If the mixer is also on the same network as the board (Ethernet or Wi-Fi), the recorder reads the
+channel names from it and puts them in the file names: channel 1 named `Guitar` is recorded to
+`01-Guitar.wav`. Channels without a name, and the two aux channels of the XR18's USB stream, stay
+`NN-channel.wav`. Only the names are used, not colours or other settings.
+
+- It looks for the mixer once a session has started, so recording never waits for the network. The
+  files are renamed as soon as the names arrive, usually within a second or two. If the mixer is not
+  found, it tries again every 10 seconds for as long as the session lasts.
+- The mixer is found by an OSC `/xinfo` broadcast on UDP port 10024 on every network the board is
+  on, or asked directly when `mixer_ip` is set. If more than one XR18 answers, none is used and the
+  log says so, because nothing tells which one is the USB-connected one: set `mixer_ip`.
+- The names are read once and kept. If the mixer later leaves the network while still on USB,
+  recording and the names carry on unchanged. When the USB mixer is unplugged the session ends, and
+  the lookup stops with it. Nothing stays open on the network, because it is UDP.
+- Characters FAT and exFAT drives cannot hold are replaced by `_` in file names.
+
 ## Configuration
 
 `/etc/live-rec-pi/config.toml`. Every key is optional; a missing file means all defaults.
@@ -53,6 +71,8 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 | `keep_local_logs` | `100` | Newest session logs kept in `local_log_dir` |
 | `waiting_log_max_kb` | `1024` | Size cap of `live-rec-pi.log` |
 | `stats_interval_s` | `900` | Seconds between system health lines in `live-rec-pi.log` (CPU, temperature, memory, free space); `0` turns them off |
+| `network_timeout_s` | `3` | Seconds to wait for the mixer to answer on the network; `0` means never look for it there |
+| `mixer_ip` | empty | The mixer's address on the network. Empty means find it by broadcast; set it when more than one mixer is on the network, or the broadcast does not reach it |
 | `mount_root` | `/media/live-rec-pi` | USB drives are mounted under here |
 | `supported_devices` | XR18: `XR18`, `X18`, `XAIR`, `X AIR` | A capture device is the mixer when its ALSA card ID, card name or device name contains one of the patterns, ignoring case |
 

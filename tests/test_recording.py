@@ -27,6 +27,25 @@ class SessionDirTest(unittest.TestCase):
         self.assertEqual(os.path.basename(path), "recording_2026-12-14-143802")
 
 
+class ChannelFilenameTest(unittest.TestCase):
+    def test_names(self):
+        for number, name, expected in [
+            (1, "guitar", "01-guitar.wav"),
+            (12, "Kick In", "12-Kick_In.wav"),
+            (3, "", "03-channel.wav"),
+            (4, "   ", "04-channel.wav"),
+            (5, "Violão", "05-Violão.wav"),
+            (6, 'a/b\\c:d*e?f"g<h>i|j', "06-a_b_c_d_e_f_g_h_i_j.wav"),
+            (7, "..hidden.", "07-hidden.wav"),
+            (8, "///", "08-channel.wav"),
+            (9, "x" * 100, "09-" + "x" * 40 + ".wav"),
+        ]:
+            self.assertEqual(recorder.channel_filename(number, name), expected, name)
+
+    def test_without_a_name(self):
+        self.assertEqual(recorder.channel_filename(7), "07-channel.wav")
+
+
 class WavTest(unittest.TestCase):
     def test_header_matches_after_flush_and_cut(self):
         path = os.path.join(tempfile.mkdtemp(), "01-channel.wav")
@@ -46,6 +65,17 @@ class WavTest(unittest.TestCase):
             self.assertEqual((w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()),
                              (1, 3, 48000, 1000))
         f._f.close()
+
+    def test_rename_keeps_writing_to_the_same_file(self):
+        folder = tempfile.mkdtemp()
+        f = wav.WavFile(os.path.join(folder, "01-channel.wav"), 44100, 16)
+        f.write(b"\x00\x01" * 5)
+        f.rename(os.path.join(folder, "01-guitar.wav"))
+        f.write(b"\x00\x01" * 5)
+        f.close()
+        self.assertEqual(os.listdir(folder), ["01-guitar.wav"])
+        with wave.open(os.path.join(folder, "01-guitar.wav")) as w:
+            self.assertEqual(w.getnframes(), 10)
 
     def test_close_finalizes(self):
         path = os.path.join(tempfile.mkdtemp(), "x.wav")
@@ -85,7 +115,7 @@ class SessionTest(unittest.TestCase):
     PARAMS = mixer.CaptureParams(channels=3, rate=1000, format="S32_LE")  # 100 frames per period
     DEVICE = mixer.CaptureDevice(9, "X18XR18", "X18/XR18", 0, "USB Audio")
 
-    def run_session(self, chunks, slow_flush_s):
+    def run_session(self, chunks, slow_flush_s, channel_names=None):
         drive = storage.Drive(storage.Partition("sda1", False), tempfile.mkdtemp())
         self.local = tempfile.mkdtemp()
         cfg = config.Config(buffer_seconds=1, flush_interval_s=0,  # queue of 10 periods, flush every loop
@@ -103,7 +133,7 @@ class SessionTest(unittest.TestCase):
         with mock.patch.object(wav.WavFile, "flush", slow), \
                 self.assertLogs("live_rec_pi", "INFO") as logs:
             reason = recorder.run_session(cfg, self.DEVICE, "XR18", self.PARAMS, drive,
-                                          threading.Event(), lambda *_: source)
+                                          threading.Event(), lambda *_: source, channel_names=channel_names)
         folder = os.path.join(drive.mountpoint, os.listdir(drive.mountpoint)[0])
         return reason, folder, "\n".join(logs.output)
 
@@ -121,6 +151,27 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(self.frames(folder, 1), 800)
         self.assertNotIn("dropped", output)
         self.assertEqual(reason, "audio device removed")  # card9 does not exist here
+
+    def test_files_are_renamed_when_the_names_arrive(self):
+        calls = []
+
+        def names():  # the network answers a little after the session started
+            calls.append(1)
+            return ["guitar", "", "Kick In"] if len(calls) > 3 else None
+
+        reason, folder, output = self.run_session(chunks=8, slow_flush_s=0, channel_names=names)
+        self.assertEqual(sorted(os.listdir(folder)),
+                         ["01-guitar.wav", "02-channel.wav", "03-Kick_In.wav", "rec.log"])
+        self.assertEqual(len(calls), 4)  # asked until it answered, never after
+        self.assertIn("Files named after the mixer channels: 01-guitar.wav, 02-channel.wav, 03-Kick_In.wav", output)
+        with wave.open(os.path.join(folder, "01-guitar.wav")) as w:
+            self.assertEqual(w.getnframes(), 800)  # nothing lost across the rename
+
+    def test_rename_failure_does_not_stop_recording(self):
+        with mock.patch.object(wav.WavFile, "rename", side_effect=OSError(errno.EPERM, "Operation not permitted")):
+            reason, folder, output = self.run_session(chunks=8, slow_flush_s=0, channel_names=lambda: ["a", "b", "c"])
+        self.assertIn("could not rename the files", output)
+        self.assertEqual(self.frames(folder, 1), 800)
 
     def test_drops_logged_with_length(self):
         reason, folder, output = self.run_session(chunks=40, slow_flush_s=0.5)
