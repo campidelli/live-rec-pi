@@ -7,7 +7,7 @@ buffer_seconds = 10          # audio held in memory while the drive is slow to a
 min_free_mb = 1024           # a drive with less free space than this is treated as full
 local_log_dir = "/var/lib/live-rec-pi/logs"   # on the board's own storage, not RAM-backed /var/log
 keep_local_logs = 100        # newest session logs kept in local_log_dir
-waiting_log_max_kb = 1024    # size cap of waiting.log
+waiting_log_max_kb = 1024    # size cap of live-rec-pi.log
 mount_root = "/media/live-rec-pi"             # USB drives are mounted under here
 
 # A capture device is the mixer when its ALSA card ID, card name or device

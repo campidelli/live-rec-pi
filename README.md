@@ -24,12 +24,16 @@ and enables the `live-rec-pi` service so it starts at boot.
 curl -fsSL https://raw.githubusercontent.com/campidelli/live-rec-pi/main/install.sh | sudo LIVE_REC_PI_VERSION=v0.2.0 bash
 ```
 
+**Start and stop:** from a clone on the board, `./start.sh` and `./stop.sh` start and stop the
+installed service (they use `sudo` when not run as root). Stopping ends the session cleanly; the
+service starts again at the next boot.
+
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 
 ## How it behaves
 
 - At boot it waits until a supported mixer and a usable USB drive are both connected, then starts
-  a session in `rec_YYYYMMDDHHMMSS/` on the drive.
+  a session in `recording_YYYY-MM-DD-HHMMSS/` on the drive.
 - Audio is never written to the SD card or eMMC.
 - Unplugging the mixer or the drive, or the drive filling up, ends the session; plugging it back
   in starts a new one.
@@ -47,7 +51,7 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 | `min_free_mb` | `1024` | A drive with less free space than this is treated as full |
 | `local_log_dir` | `/var/lib/live-rec-pi/logs` | Logs on the board's own storage (not the RAM-backed `/var/log`) |
 | `keep_local_logs` | `100` | Newest session logs kept in `local_log_dir` |
-| `waiting_log_max_kb` | `1024` | Size cap of `waiting.log` |
+| `waiting_log_max_kb` | `1024` | Size cap of `live-rec-pi.log` |
 | `mount_root` | `/media/live-rec-pi` | USB drives are mounted under here |
 | `supported_devices` | XR18: `XR18`, `X18`, `XAIR`, `X AIR` | A capture device is the mixer when its ALSA card ID, card name or device name contains one of the patterns, ignoring case |
 
@@ -55,9 +59,11 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 
 - `rec.log` in each session folder on the drive: start details (mixer, drive, rate, channels,
   whether the clock was NTP-synchronised), dropped audio, and why the session ended.
-- `rec_YYYYMMDDHHMMSS.log` in `local_log_dir`: the same lines, kept on the board in case the
+- `recording_YYYY-MM-DD-HHMMSS.log` in `local_log_dir`: the same lines, kept on the board in case the
   drive fails. The newest `keep_local_logs` are kept.
-- `waiting.log` in `local_log_dir`: what the recorder is waiting for between sessions.
+- `live-rec-pi.log` in `local_log_dir`: the main log, written all the time. It shows whether the
+  recorder is recording or not and why, when a mixer and a drive are found, and for each session the
+  channel count, the output folder and file names, how long it recorded and why it stopped.
 - The system journal: `journalctl -u live-rec-pi -f`.
 
 ## Development

@@ -1,5 +1,5 @@
-"""Logging: journal (stderr) always; waiting.log between sessions; during a session,
-rec.log on the drive plus a mirror rec_YYYYMMDDHHMMSS.log on the board."""
+"""Logging: journal (stderr) and live-rec-pi.log on the board always; during a session also
+rec.log on the drive plus a mirror recording_YYYY-MM-DD-HHMMSS.log on the board."""
 
 import glob
 import logging
@@ -28,12 +28,12 @@ class SyncRotatingFileHandler(logging.handlers.RotatingFileHandler):
                 self.handleError(record)
 
 
-_waiting = None
+_main = None
 
 
 def setup(cfg):
     """Configure the logger once at startup."""
-    global _waiting
+    global _main
     log.setLevel(logging.INFO)
     log.propagate = False
     console = logging.StreamHandler(sys.stderr)
@@ -41,11 +41,11 @@ def setup(cfg):
     log.addHandler(console)
 
     os.makedirs(cfg.local_log_dir, exist_ok=True)
-    _waiting = SyncRotatingFileHandler(
-        os.path.join(cfg.local_log_dir, "waiting.log"),
+    _main = SyncRotatingFileHandler(
+        os.path.join(cfg.local_log_dir, "live-rec-pi.log"),
         maxBytes=cfg.waiting_log_max_kb * 1024, backupCount=1, encoding="utf-8")
-    _waiting.setFormatter(FORMAT)
-    log.addHandler(_waiting)
+    _main.setFormatter(FORMAT)
+    log.addHandler(_main)
 
 
 class SessionFileHandler(logging.FileHandler):
@@ -94,8 +94,6 @@ def start_session(cfg, folder):
         handler.setFormatter(FORMAT)
         log.addHandler(handler)
         _session.append(handler)
-    if _waiting:
-        log.removeHandler(_waiting)
     prune_local_logs(cfg.local_log_dir, cfg.keep_local_logs)
 
 
@@ -111,13 +109,13 @@ def end_session():
         handler = _session.pop()
         log.removeHandler(handler)
         handler.close()
-    if _waiting:
-        log.addHandler(_waiting)
 
 
 def prune_local_logs(directory, keep):
     """Keep only the newest `keep` session logs (by modification time: the clock may have jumped)."""
-    files = sorted(glob.glob(os.path.join(directory, "rec_*.log")), key=os.path.getmtime)
+    # rec_*.log is the older naming; those still age out
+    files = sorted(glob.glob(os.path.join(directory, "recording_*.log"))
+                   + glob.glob(os.path.join(directory, "rec_*.log")), key=os.path.getmtime)
     for path in files[:max(0, len(files) - keep)]:
         try:
             os.remove(path)

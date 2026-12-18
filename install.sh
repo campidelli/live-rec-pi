@@ -48,15 +48,21 @@ main() {
         url="https://github.com/$REPO/releases/download/$version/$ASSET"
     fi
 
-    echo "Installing dependencies..."
-    apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-alsaaudio python3-numpy
+    # apt's own output is left on, so the slow steps show what they are doing.
+    local packages=(python3 python3-alsaaudio python3-numpy)
+    echo "Refreshing the package lists..."
+    apt-get update
+    echo
+    echo "Installing dependencies: ${packages[*]}"
+    DEBIAN_FRONTEND=noninteractive apt-get install -y "${packages[@]}"
+    echo
     python_ok || fail "Python 3.11 or newer is required"
 
     echo "Downloading $url"
     local tmp
     tmp="$(mktemp -d)"
-    trap 'rm -rf "$tmp"' EXIT
+    # $tmp is expanded now: it is local to main, so it is gone when the EXIT trap runs.
+    trap "rm -rf '$tmp'" EXIT
     fetch -o "$tmp/$ASSET" "$url" || fail "download failed: $url"
     mkdir "$tmp/app"
     tar -xzf "$tmp/$ASSET" -C "$tmp/app" || fail "the download is not a valid archive"

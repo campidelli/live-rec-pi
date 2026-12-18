@@ -15,10 +15,10 @@ PERIODS_PER_SECOND = 10  # 100 ms per ALSA read
 
 
 def create_session_dir(root, now=None):
-    """Make rec_YYYYMMDDHHMMSS under root, adding a second while the name is taken."""
+    """Make recording_YYYY-MM-DD-HHMMSS under root, adding a second while the name is taken."""
     stamp = (now or datetime.datetime.now()).replace(microsecond=0)
     while True:
-        path = os.path.join(root, stamp.strftime("rec_%Y%m%d%H%M%S"))
+        path = os.path.join(root, stamp.strftime("recording_%Y-%m-%d-%H%M%S"))
         try:
             os.mkdir(path)
             return path
@@ -119,10 +119,10 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
     log.info("drive %s mounted at %s; clock %s", drive.partition.dev, drive.mountpoint,
              "NTP-synchronised" if logs.ntp_synchronized() else "NOT synchronised (no network time yet)")
 
-    files, capture, drive_error, reason = [], None, None, None
+    files, capture, drive_error, reason, started = [], None, None, None, None
     try:
-        files = [wav.WavFile(os.path.join(folder, f"{c + 1:02d}-channel.wav"), params.rate, bits)
-                 for c in range(params.channels)]
+        names = [f"{c + 1:02d}-channel.wav" for c in range(params.channels)]
+        files = [wav.WavFile(os.path.join(folder, n), params.rate, bits) for n in names]
         try:
             source = source_factory(device, params, period)
         except Exception as e:  # busy or vanished between detection and opening
@@ -131,6 +131,9 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
             q = queue.Queue(maxsize=max(1, int(cfg.buffer_seconds * PERIODS_PER_SECOND)))
             capture = Capture(source, q, params.rate, period)
             capture.start()
+            started = time.monotonic()
+            log.info("Recording started: %d channels to %s (%s ... %s)",
+                     params.channels, folder, names[0], names[-1])
             _write_loop(cfg, params, files, capture, q, stop)
     except OSError as e:  # a write or fsync to the drive failed
         drive_error = e
@@ -158,6 +161,9 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
             reason = "audio device removed"
         else:
             reason = f"audio read error: {capture.error}"
+    if started is not None:
+        log.info("Recording stopped after %s; files are in %s",
+                 str(datetime.timedelta(seconds=int(time.monotonic() - started))), folder)
     log.info("session ended: %s", reason)
     logs.end_session()
     if drive_error:

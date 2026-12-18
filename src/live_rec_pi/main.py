@@ -27,8 +27,8 @@ def find_ready(cfg):
         return None, f"{name} found ({device.card_id}) but cannot be used: {e}"
 
     drive, reason = storage.select_drive(cfg)
-    if drive is None:
-        return None, reason
+    if drive is None:  # name the mixer too, so live-rec-pi.log shows it was seen
+        return None, f"{name} found ({device.card_id}, {params.channels} ch, {params.rate} Hz), but {reason}"
     return (device, name, params, drive), None
 
 
@@ -53,8 +53,8 @@ def main(argv=None):
         while not stop.is_set():
             ready, reason = find_ready(cfg)
             if ready is None:
-                if reason != last_reason:  # log changes only, so waiting.log stays small
-                    log.info("waiting: %s", reason)
+                if reason != last_reason:  # log changes only, so live-rec-pi.log stays small
+                    log.info("Not recording: %s", reason)
                     last_reason = reason
                 stop.wait(cfg.poll_interval_s)
                 continue
