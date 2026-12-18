@@ -122,7 +122,9 @@ class StatsReporter(threading.Thread):
         self.cfg, self.stop = cfg, stop
 
     def run(self):
-        before = None  # the first line has no earlier sample to compare with
+        before = cpu_times()
+        if self.stop.wait(1):  # a one second sample, so the line at startup has a CPU figure too
+            return
         while True:
             try:
                 after = cpu_times()
