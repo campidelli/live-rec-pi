@@ -9,7 +9,7 @@ import re
 import threading
 import time
 
-from live_rec_pi import logs, mixer, storage, wav
+from live_rec_pi import logs, mixer, storage, sysinfo, wav
 
 log = logging.getLogger("live_rec_pi")
 PERIODS_PER_SECOND = 10  # 100 ms per ALSA read
@@ -132,6 +132,10 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
              params.format, bits, drive.partition.dev)
     log.info("drive %s mounted at %s; clock %s", drive.partition.dev, drive.mountpoint,
              "NTP-synchronised" if logs.ntp_synchronized() else "NOT synchronised (no network time yet)")
+    try:
+        sysinfo.report(cfg)  # the board's health when the drive was connected, in rec.log too
+    except Exception as e:  # a health line must never stop a recording
+        log.warning("could not read system stats: %s", e)
 
     files, capture, drive_error, reason, started = [], None, None, None, None
     try:
