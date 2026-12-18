@@ -67,5 +67,30 @@ class DescribeTest(unittest.TestCase):
         self.assertIn("memory 512/2048 MB used (25%)", line)
 
 
+class ReportTest(unittest.TestCase):
+    def setUp(self):
+        self.cfg = config.Config(local_log_dir=tempfile.mkdtemp(), mount_root=tempfile.mkdtemp())
+        self.addCleanup(setattr, sysinfo, "_last", sysinfo._last)
+
+    def test_cpu_figure_covers_the_time_since_the_previous_report(self):
+        samples = iter([(100, 1000), (400, 1300)])  # busy, total: 300 of 300 jiffies busy
+        clock = iter([10.0, 12.0])
+        with mock.patch.object(sysinfo, "cpu_times", lambda: next(samples)), \
+                mock.patch.object(sysinfo.time, "monotonic", lambda: next(clock)), \
+                self.assertLogs("live_rec_pi", "INFO") as logs:
+            sysinfo.prime()
+            sysinfo.report(self.cfg)
+        self.assertIn("cpu 100%", logs.output[0])
+
+    def test_two_reports_at_once_leave_the_cpu_out(self):
+        clock = iter([10.0, 10.1])
+        with mock.patch.object(sysinfo, "cpu_times", lambda: (100, 1000)), \
+                mock.patch.object(sysinfo.time, "monotonic", lambda: next(clock)), \
+                self.assertLogs("live_rec_pi", "INFO") as logs:
+            sysinfo.prime()
+            sysinfo.report(self.cfg)
+        self.assertNotIn("cpu ", logs.output[0])
+
+
 if __name__ == "__main__":
     unittest.main()

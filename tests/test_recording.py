@@ -151,6 +151,8 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(self.frames(folder, 1), 800)
         self.assertNotIn("dropped", output)
         self.assertEqual(reason, "audio device removed")  # card9 does not exist here
+        with open(os.path.join(folder, "rec.log"), encoding="utf-8") as f:
+            self.assertIn("System: ", f.read())  # the board's health when the drive was connected
 
     def test_files_are_renamed_when_the_names_arrive(self):
         calls = []

@@ -9,6 +9,7 @@ import logging
 import os
 import shutil
 import threading
+import time
 
 log = logging.getLogger("live_rec_pi")
 
@@ -114,23 +115,42 @@ def describe(cpu, cfg):
     return "System: " + ", ".join(parts)
 
 
+_last = None  # (cpu_times, time) at the previous report
+_lock = threading.Lock()
+
+
+def prime():
+    """Take the first CPU sample, so the next report has a CPU figure."""
+    global _last
+    with _lock:
+        _last = (cpu_times(), time.monotonic())
+
+
+def report(cfg):
+    """Log the health line. Its CPU figure covers the time since the previous report, from any caller."""
+    global _last
+    with _lock:
+        now, after = time.monotonic(), cpu_times()
+        before, then = _last or (None, now)
+        _last = (after, now)
+    cpu = cpu_percent(before, after) if before and after and now - then >= 0.9 else None
+    log.info("%s", describe(cpu, cfg))
+
+
 class StatsReporter(threading.Thread):
-    """Logs describe() once at start and then every cfg.stats_interval_s until `stop` is set."""
+    """Reports once at start and then every cfg.stats_interval_s until `stop` is set."""
 
     def __init__(self, cfg, stop):
         super().__init__(name="stats", daemon=True)
         self.cfg, self.stop = cfg, stop
 
     def run(self):
-        before = cpu_times()
+        prime()
         if self.stop.wait(1):  # a one second sample, so the line at startup has a CPU figure too
             return
         while True:
             try:
-                after = cpu_times()
-                cpu = cpu_percent(before, after) if before and after else None
-                before = after
-                log.info("%s", describe(cpu, self.cfg))
+                report(self.cfg)
             except Exception as e:  # a health line must never take the recorder down
                 log.warning("could not read system stats: %s", e)
             if self.stop.wait(self.cfg.stats_interval_s):

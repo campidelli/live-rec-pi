@@ -82,7 +82,8 @@ channel names from it and puts them in the file names: channel 1 named `Guitar` 
 ## Logs
 
 - `rec.log` in each session folder on the drive: start details (mixer, drive, rate, channels,
-  whether the clock was NTP-synchronised), dropped audio, and why the session ended.
+  whether the clock was NTP-synchronised), a `System:` health line from the moment the drive was
+  connected and then every `stats_interval_s`, dropped audio, and why the session ended.
 - `recording_YYYY-MM-DD-HHMMSS.log` in `local_log_dir`: the same lines, kept on the board in case the
   drive fails. The newest `keep_local_logs` are kept.
 - `live-rec-pi.log` in `local_log_dir`: the main log, written all the time. It shows whether the
