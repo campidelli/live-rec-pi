@@ -9,6 +9,8 @@ local_log_dir = "/var/lib/live-rec-pi/logs"   # on the board's own storage, not 
 keep_local_logs = 100        # newest session logs kept in local_log_dir
 waiting_log_max_kb = 1024    # size cap of live-rec-pi.log
 stats_interval_s = 900       # seconds between system health lines in the log (CPU, temperature, memory...); 0 turns them off
+network_timeout_s = 3        # seconds to wait for the mixer on the network to answer; 0 = do not look for it there
+mixer_ip = ""                # the mixer's address on the network; empty = find it by broadcast
 mount_root = "/media/live-rec-pi"             # USB drives are mounted under here
 
 # A capture device is the mixer when its ALSA card ID, card name or device

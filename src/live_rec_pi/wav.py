@@ -48,6 +48,11 @@ class WavFile:
         self._f.flush()
         os.fsync(self._f.fileno())
 
+    def rename(self, path):
+        """Give the file another name; it stays open and keeps being written to."""
+        os.rename(self.path, path)
+        self.path = path
+
     def abandon(self):
         """Close without touching the drive again (it is gone); the last flush is what survives."""
         try:

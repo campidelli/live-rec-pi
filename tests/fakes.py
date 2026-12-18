@@ -49,3 +49,49 @@ def proc_asound(cards):
             write(os.path.join(card_dir, "stream0"), stream)
     write(os.path.join(root, "cards"), "\n".join(lines) + "\n")
     return root
+
+
+class FakeXAirMixer:
+    """A UDP server on loopback that answers like an X Air mixer: /xinfo and /ch/NN/config/name."""
+
+    def __init__(self, names, model="XR18", name="FOH", answer_names=True):
+        import socket
+        import threading
+
+        self.names, self.model, self.name, self.answer_names = names, model, name, answer_names
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.settimeout(0.05)
+        self.port = self.sock.getsockname()[1]
+        self.requests = []
+        self._running = True
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def _serve(self):
+        import re
+        import socket
+
+        from live_rec_pi import osc
+
+        while self._running:
+            try:
+                data, sender = self.sock.recvfrom(2048)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            address, _ = osc.decode(data)
+            self.requests.append(address)
+            if address == "/xinfo":
+                reply = osc.encode("/xinfo", "127.0.0.1", self.name, self.model, "1.20")
+            elif self.answer_names and (m := re.match(r"^/ch/(\d\d)/config/name$", address)):
+                reply = osc.encode(address, self.names[int(m.group(1)) - 1])
+            else:
+                continue
+            self.sock.sendto(reply, sender)
+
+    def close(self):
+        self._running = False
+        self._thread.join()
+        self.sock.close()
