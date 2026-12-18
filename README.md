@@ -24,6 +24,10 @@ and enables the `live-rec-pi` service so it starts at boot.
 curl -fsSL https://raw.githubusercontent.com/campidelli/live-rec-pi/main/install.sh | sudo LIVE_REC_PI_VERSION=v0.2.0 bash
 ```
 
+**Start and stop:** from a clone on the board, `./start.sh` and `./stop.sh` start and stop the
+installed service (they use `sudo` when not run as root). Stopping ends the session cleanly; the
+service starts again at the next boot.
+
 Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 
 ## How it behaves
