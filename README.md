@@ -52,6 +52,7 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 | `local_log_dir` | `/var/lib/live-rec-pi/logs` | Logs on the board's own storage (not the RAM-backed `/var/log`) |
 | `keep_local_logs` | `100` | Newest session logs kept in `local_log_dir` |
 | `waiting_log_max_kb` | `1024` | Size cap of `live-rec-pi.log` |
+| `stats_interval_s` | `900` | Seconds between system health lines in `live-rec-pi.log` (CPU, temperature, memory, free space); `0` turns them off |
 | `mount_root` | `/media/live-rec-pi` | USB drives are mounted under here |
 | `supported_devices` | XR18: `XR18`, `X18`, `XAIR`, `X AIR` | A capture device is the mixer when its ALSA card ID, card name or device name contains one of the patterns, ignoring case |
 
@@ -64,6 +65,8 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 - `live-rec-pi.log` in `local_log_dir`: the main log, written all the time. It shows whether the
   recorder is recording or not and why, when a mixer and a drive are found, and for each session the
   channel count, the output folder and file names, how long it recorded and why it stopped.
+  Every `stats_interval_s` (15 minutes by default) it also gets a `System:` line with CPU use, load,
+  temperature, memory, uptime and free space on the board and the USB drive.
 - The system journal: `journalctl -u live-rec-pi -f`.
 
 ## Development
