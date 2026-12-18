@@ -1,0 +1,6 @@
+# Python libraries for running live-rec-pi from a clone (Python 3.11+).
+# On the board, install.sh uses the apt packages python3-numpy and python3-alsaaudio instead.
+numpy
+# Linux only; needs the ALSA headers (apt install libasound2-dev) to build.
+# Without it the tests still run, only recording does not.
+pyalsaaudio; sys_platform == "linux"
