@@ -1,5 +1,5 @@
 """Logging: journal (stderr) and live-rec-pi.log on the board always; during a session also
-rec.log on the drive plus a mirror rec_YYYYMMDDHHMMSS.log on the board."""
+rec.log on the drive plus a mirror recording_YYYY-MM-DD-HHMMSS.log on the board."""
 
 import glob
 import logging
@@ -113,7 +113,9 @@ def end_session():
 
 def prune_local_logs(directory, keep):
     """Keep only the newest `keep` session logs (by modification time: the clock may have jumped)."""
-    files = sorted(glob.glob(os.path.join(directory, "rec_*.log")), key=os.path.getmtime)
+    # rec_*.log is the older naming; those still age out
+    files = sorted(glob.glob(os.path.join(directory, "recording_*.log"))
+                   + glob.glob(os.path.join(directory, "rec_*.log")), key=os.path.getmtime)
     for path in files[:max(0, len(files) - keep)]:
         try:
             os.remove(path)

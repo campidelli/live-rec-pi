@@ -16,15 +16,15 @@ class SessionDirTest(unittest.TestCase):
     def test_free_name(self):
         root = tempfile.mkdtemp()
         path = recorder.create_session_dir(root, datetime.datetime(2026, 12, 14, 14, 38, 0, 500))
-        self.assertEqual(os.path.basename(path), "rec_20261214143800")
+        self.assertEqual(os.path.basename(path), "recording_2026-12-14-143800")
         self.assertTrue(os.path.isdir(path))
 
     def test_two_taken_names(self):
         root = tempfile.mkdtemp()
-        os.mkdir(os.path.join(root, "rec_20261214143800"))
-        os.mkdir(os.path.join(root, "rec_20261214143801"))
+        os.mkdir(os.path.join(root, "recording_2026-12-14-143800"))
+        os.mkdir(os.path.join(root, "recording_2026-12-14-143801"))
         path = recorder.create_session_dir(root, datetime.datetime(2026, 12, 14, 14, 38, 0))
-        self.assertEqual(os.path.basename(path), "rec_20261214143802")
+        self.assertEqual(os.path.basename(path), "recording_2026-12-14-143802")
 
 
 class WavTest(unittest.TestCase):

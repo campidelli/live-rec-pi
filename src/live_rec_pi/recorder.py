@@ -15,10 +15,10 @@ PERIODS_PER_SECOND = 10  # 100 ms per ALSA read
 
 
 def create_session_dir(root, now=None):
-    """Make rec_YYYYMMDDHHMMSS under root, adding a second while the name is taken."""
+    """Make recording_YYYY-MM-DD-HHMMSS under root, adding a second while the name is taken."""
     stamp = (now or datetime.datetime.now()).replace(microsecond=0)
     while True:
-        path = os.path.join(root, stamp.strftime("rec_%Y%m%d%H%M%S"))
+        path = os.path.join(root, stamp.strftime("recording_%Y-%m-%d-%H%M%S"))
         try:
             os.mkdir(path)
             return path
