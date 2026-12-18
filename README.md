@@ -4,8 +4,6 @@ A headless multitrack recorder for an ARM board (Raspberry Pi, Orange Pi) runnin
 Plug a Behringer XR18 and a USB drive into the board. Every channel is recorded to its own
 WAV file on the drive, starting at boot, with nothing to press.
 
-The plan this is built from lives in `openspec/changes/add-usb-mixer-recorder/`.
-
 ## Install
 
 On a freshly flashed Armbian board with internet access, over SSH:
@@ -64,7 +62,28 @@ Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 
 ## Development
 
-Runs on Python 3.11+. Tests use only the standard library plus numpy:
+Runs on Python 3.11+. The libraries are listed in `requirements.txt`: `numpy`, and `pyalsaaudio`
+for capturing audio, which is Linux only.
+
+### Set up from a clone
+
+On Debian, Ubuntu or Armbian, install Python and the ALSA headers (needed to build `pyalsaaudio`),
+then the libraries in a virtual environment:
+
+```bash
+sudo apt install python3 python3-venv python3-dev libasound2-dev
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+On macOS or Windows, skip the `apt` line. Only `numpy` is installed there, which is enough to run
+the tests but not to record. To run the app itself, use the board or another Linux machine; USB
+drives are handled with `lsblk`, `mount` and `umount`.
+
+### Tests
+
+The tests use only the standard library plus numpy:
 
 ```bash
 PYTHONPATH=src python -m unittest discover -s tests
