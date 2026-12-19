@@ -135,7 +135,7 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
     log.info("drive %s mounted at %s; clock %s", drive.partition.dev, drive.mountpoint,
              "NTP-synchronised" if logs.ntp_synchronized() else "NOT synchronised (no network time yet)")
     try:
-        sysinfo.report(cfg)  # the board's health when the drive was connected, in rec.log too
+        sysinfo.report(cfg)  # the board's health when the drive was connected, in the drive log too
     except Exception as e:  # a health line must never stop a recording
         log.warning("could not read system stats: %s", e)
 

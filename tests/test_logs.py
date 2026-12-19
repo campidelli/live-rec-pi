@@ -31,7 +31,7 @@ class SessionLogTest(unittest.TestCase):
         logs.sync()
         logs.end_session()
         mirror = os.path.join(self.local, "recording_2026-12-14-143802.log")
-        self.assertEqual(read(os.path.join(self.folder, "rec.log")), read(mirror))
+        self.assertEqual(read(os.path.join(self.folder, "live-rec-pi.log")), read(mirror))
         self.assertEqual(len(read(mirror)), 2)
 
     def test_failing_drive_log_does_not_stop_the_local_log(self):
@@ -51,6 +51,39 @@ class SessionLogTest(unittest.TestCase):
         self.assertTrue(any("still logging" in l for l in lines))
         self.assertTrue(any("drive log" in l and "stopped" in l for l in lines))
         self.assertTrue(drive.failed)
+
+
+class MainLogCopyTest(unittest.TestCase):
+    def setUp(self):
+        self.local = tempfile.mkdtemp()
+        self.folder = os.path.join(tempfile.mkdtemp(), "recording_2026-12-14-143802")
+        os.mkdir(self.folder)
+        self.cfg = config.Config(local_log_dir=self.local)
+        logs.setup(self.cfg)  # the real handlers: live-rec-pi.log on the board
+        self.addCleanup(logs.shutdown)
+        self.addCleanup(logs.end_session)
+
+    def test_the_copy_has_the_earlier_lines_and_follows_the_original(self):
+        log.info("not recording: no drive")
+        logs.start_session(self.cfg, self.folder)
+        log.info("during the session")
+        logs.end_session()
+        log.info("after the session")
+        host = read(os.path.join(self.local, "live-rec-pi.log"))
+        drive = read(os.path.join(self.folder, "live-rec-pi.log"))
+        self.assertEqual(drive, host[:-1])  # the same lines, up to the end of the session
+        self.assertIn("not recording: no drive", drive[0])
+        self.assertIn("during the session", drive[1])
+        self.assertIn("after the session", host[-1])
+        self.assertEqual(len(read(os.path.join(self.local, "recording_2026-12-14-143802.log"))), 1)
+
+    def test_a_drive_that_cannot_take_the_copy_ends_the_start(self):
+        with self.assertRaises(OSError):
+            logs.start_session(self.cfg, os.path.join(self.folder, "gone", "recording_x"))
+        self.assertEqual(logs._session, [])
+        self.assertFalse(any(isinstance(h, logs.SessionFileHandler) for h in log.handlers))
+        log.info("the main log still works")
+        self.assertIn("still works", read(os.path.join(self.local, "live-rec-pi.log"))[-1])
 
 
 class RetentionTest(unittest.TestCase):

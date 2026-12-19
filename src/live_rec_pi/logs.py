@@ -1,14 +1,17 @@
 """Logging: journal (stderr) and live-rec-pi.log on the board always; during a session also
-rec.log on the drive plus a mirror recording_YYYY-MM-DD-HHMMSS.log on the board."""
+a copy of live-rec-pi.log in the session folder on the drive, kept in step with the one on the
+board, plus a mirror recording_YYYY-MM-DD-HHMMSS.log of the session's lines on the board."""
 
 import glob
 import logging
 import logging.handlers
 import os
+import shutil
 import sys
 
 log = logging.getLogger("live_rec_pi")
 FORMAT = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+MAIN_LOG = "live-rec-pi.log"  # on the board, and the copy of it in each session folder
 
 
 def _fsync(stream):
@@ -42,7 +45,7 @@ def setup(cfg):
 
     os.makedirs(cfg.local_log_dir, exist_ok=True)
     _main = SyncRotatingFileHandler(
-        os.path.join(cfg.local_log_dir, "live-rec-pi.log"),
+        os.path.join(cfg.local_log_dir, MAIN_LOG),
         maxBytes=cfg.waiting_log_max_kb * 1024, backupCount=1, encoding="utf-8")
     _main.setFormatter(FORMAT)
     log.addHandler(_main)
@@ -86,14 +89,32 @@ _session = []
 
 
 def start_session(cfg, folder):
-    """Send log lines to <folder>/rec.log and <local_log_dir>/<folder name>.log until end_session()."""
+    """Copy live-rec-pi.log into the session folder, then write every line to the copy as well as to
+    the original, and to <local_log_dir>/<folder name>.log, until end_session().
+
+    Raises OSError when the drive cannot take the copy.
+    """
     name = os.path.basename(folder)
     local = SessionFileHandler(os.path.join(cfg.local_log_dir, f"{name}.log"), on_drive=False)
-    drive = SessionFileHandler(os.path.join(folder, "rec.log"), on_drive=True)
-    for handler in (local, drive):  # local first, so a failing drive handler is last in line
-        handler.setFormatter(FORMAT)
-        log.addHandler(handler)
-        _session.append(handler)
+    copy_path = os.path.join(folder, MAIN_LOG)
+    # While the main log's lock is held no line is written to it, so the copy has every line up to
+    # now and the copy's handler gets every line after.
+    if _main:
+        _main.acquire()
+    try:
+        if _main and os.path.exists(_main.baseFilename):
+            shutil.copyfile(_main.baseFilename, copy_path)
+        drive = SessionFileHandler(copy_path, on_drive=True)  # appends to the copy
+        for handler in (local, drive):  # local first, so a failing drive handler is last in line
+            handler.setFormatter(FORMAT)
+            log.addHandler(handler)
+            _session.append(handler)
+    except OSError:
+        local.close()
+        raise
+    finally:
+        if _main:
+            _main.release()
     prune_local_logs(cfg.local_log_dir, cfg.keep_local_logs)
 
 
@@ -128,6 +149,8 @@ def ntp_synchronized():
 
 
 def shutdown():
+    global _main
+    _main = None
     for handler in list(log.handlers):
         handler.close()
         log.removeHandler(handler)
