@@ -110,12 +110,13 @@ def _release(cfg, drive):
 
 
 def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSource, channel_names=None,
-                on_recording=None):
+                on_recording=None, on_names=None):
     """Record until the mixer goes away, the drive is lost or stop is set. Returns why it ended.
 
     channel_names, when given, is called while recording and returns one name per channel as soon
     as they are known (else None); the files are then renamed to carry them.
-    on_recording, when given, is called once audio is being captured.
+    on_recording, when given, is called once audio is being captured, and on_names once the files
+    carry the channel names (not when the mixer has none set).
     """
     try:
         folder = create_session_dir(drive.mountpoint)
@@ -156,7 +157,7 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
                      params.channels, folder, names[0], names[-1])
             if on_recording:
                 on_recording()
-            _write_loop(cfg, params, files, capture, q, stop, folder, channel_names)
+            _write_loop(cfg, params, files, capture, q, stop, folder, channel_names, on_names)
     except OSError as e:  # a write or fsync to the drive failed
         drive_error = e
     finally:
@@ -194,7 +195,10 @@ def run_session(cfg, device, name, params, drive, stop, source_factory=AlsaSourc
 
 
 def _name_files(folder, files, names):
-    """Rename the files to carry the channel names; a failure is logged and recording goes on."""
+    """Rename the files to carry the channel names; a failure is logged and recording goes on.
+
+    Returns whether the files were renamed.
+    """
     try:
         for number, (f, name) in enumerate(zip(files, names), 1):
             new = os.path.join(folder, channel_filename(number, name))
@@ -202,16 +206,18 @@ def _name_files(folder, files, names):
                 f.rename(new)
     except OSError as e:
         log.warning("could not rename the files to the channel names: %s", e.strerror or e)
-        return
+        return False
     log.info("Files named after the mixer channels: %s", ", ".join(os.path.basename(f.path) for f in files))
+    return True
 
 
-def _write_loop(cfg, params, files, capture, q, stop, folder, channel_names):
+def _write_loop(cfg, params, files, capture, q, stop, folder, channel_names, on_names=None):
     next_flush = time.monotonic() + cfg.flush_interval_s
     while not stop.is_set():
         if channel_names and (names := channel_names()):
             channel_names = None  # once: the names are kept for the rest of the session
-            _name_files(folder, files, names)
+            if _name_files(folder, files, names) and on_names and any(names):
+                on_names()
         try:
             data = q.get(timeout=0.2)
         except queue.Empty:

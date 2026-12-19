@@ -115,7 +115,7 @@ class SessionTest(unittest.TestCase):
     PARAMS = mixer.CaptureParams(channels=3, rate=1000, format="S32_LE")  # 100 frames per period
     DEVICE = mixer.CaptureDevice(9, "X18XR18", "X18/XR18", 0, "USB Audio")
 
-    def run_session(self, chunks, slow_flush_s, channel_names=None):
+    def run_session(self, chunks, slow_flush_s, channel_names=None, on_names=None):
         drive = storage.Drive(storage.Partition("sda1", False), tempfile.mkdtemp())
         self.local = tempfile.mkdtemp()
         cfg = config.Config(buffer_seconds=1, flush_interval_s=0,  # queue of 10 periods, flush every loop
@@ -133,7 +133,8 @@ class SessionTest(unittest.TestCase):
         with mock.patch.object(wav.WavFile, "flush", slow), \
                 self.assertLogs("live_rec_pi", "INFO") as logs:
             reason = recorder.run_session(cfg, self.DEVICE, "XR18", self.PARAMS, drive,
-                                          threading.Event(), lambda *_: source, channel_names=channel_names)
+                                          threading.Event(), lambda *_: source, channel_names=channel_names,
+                                          on_names=on_names)
         folder = os.path.join(drive.mountpoint, os.listdir(drive.mountpoint)[0])
         return reason, folder, "\n".join(logs.output)
 
@@ -168,6 +169,21 @@ class SessionTest(unittest.TestCase):
         self.assertIn("Files named after the mixer channels: 01-guitar.wav, 02-channel.wav, 03-Kick_In.wav", output)
         with wave.open(os.path.join(folder, "01-guitar.wav")) as w:
             self.assertEqual(w.getnframes(), 800)  # nothing lost across the rename
+
+    def test_on_names_is_called_once_the_files_are_named(self):
+        called = []
+        self.run_session(chunks=8, slow_flush_s=0, channel_names=lambda: ["a", "b", "c"],
+                         on_names=lambda: called.append(1))
+        self.assertEqual(called, [1])
+
+    def test_on_names_is_not_called_when_the_mixer_has_no_names_or_the_rename_fails(self):
+        called = []
+        self.run_session(chunks=8, slow_flush_s=0, channel_names=lambda: ["", "", ""],
+                         on_names=lambda: called.append("empty"))
+        with mock.patch.object(wav.WavFile, "rename", side_effect=OSError(errno.EPERM, "no")):
+            self.run_session(chunks=8, slow_flush_s=0, channel_names=lambda: ["a", "b", "c"],
+                             on_names=lambda: called.append("failed"))
+        self.assertEqual(called, [])
 
     def test_rename_failure_does_not_stop_recording(self):
         with mock.patch.object(wav.WavFile, "rename", side_effect=OSError(errno.EPERM, "Operation not permitted")):

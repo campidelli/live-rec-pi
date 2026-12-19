@@ -40,12 +40,14 @@ def find_ready(cfg):
 
 def record(cfg, device, name, params, drive, stop, indicator=None):
     """One session; returns why it ended. The mixer is looked for on the network for as long as it
-    lasts, to name the files. indicator, when given, is told when recording starts."""
+    lasts, to name the files. indicator, when given, is told when recording starts and when the files
+    are named."""
     finder = None
     if cfg.network_timeout_s > 0:
         finder = xair.ChannelNameFinder(cfg, name, params.channels)
         finder.start()
-    extra = {"on_recording": lambda: indicator.set(leds.RECORDING)} if indicator else {}
+    extra = {"on_recording": lambda: indicator.set(leds.RECORDING),
+             "on_names": lambda: indicator.set(leds.NAMED)} if indicator else {}
     try:
         return recorder.run_session(cfg, device, name, params, drive, stop,
                                     channel_names=finder.channel_names if finder else None, **extra)
