@@ -101,11 +101,15 @@ channel names from it and puts them in the file names: channel 1 named `Guitar` 
 
 ## Logs
 
-- `rec.log` in each session folder on the drive: start details (mixer, drive, rate, channels,
-  whether the clock was NTP-synchronised), a `System:` health line from the moment the drive was
-  connected and then every `stats_interval_s`, dropped audio, and why the session ended.
-- `recording_YYYY-MM-DD-HHMMSS.log` in `local_log_dir`: the same lines, kept on the board in case the
-  drive fails. The newest `keep_local_logs` are kept.
+- `live-rec-pi.log` in each session folder on the drive: a copy of the main log on the board (see
+  below), taken when the session starts, so it begins with everything logged before the drive was
+  usable (mixer and drive found, network names...), and then kept in step with it: every line is
+  written to both. Start details (mixer, drive, rate, channels, whether the clock was
+  NTP-synchronised), a `System:` health line from the moment the drive was connected and then every
+  `stats_interval_s`, dropped audio, and why the session ended are all in it. The drive's copy is not
+  size-capped or rotated.
+- `recording_YYYY-MM-DD-HHMMSS.log` in `local_log_dir`: just the lines of that session, kept on the
+  board in case the drive fails. The newest `keep_local_logs` are kept.
 - `live-rec-pi.log` in `local_log_dir`: the main log, written all the time. It shows whether the
   recorder is recording or not and why, when a mixer and a drive are found, and for each session the
   channel count, the output folder and file names, how long it recorded and why it stopped.

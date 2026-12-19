@@ -144,14 +144,14 @@ class SessionTest(unittest.TestCase):
     def test_nothing_lost_within_buffer(self):
         reason, folder, output = self.run_session(chunks=8, slow_flush_s=0.3)
         self.assertEqual(sorted(os.listdir(folder)),
-                         ["01-channel.wav", "02-channel.wav", "03-channel.wav", "rec.log"])
-        with open(os.path.join(folder, "rec.log"), encoding="utf-8") as f:
+                         ["01-channel.wav", "02-channel.wav", "03-channel.wav", "live-rec-pi.log"])
+        with open(os.path.join(folder, "live-rec-pi.log"), encoding="utf-8") as f:
             self.assertIn("session ended: audio device removed", f.read())
         self.assertEqual(os.listdir(self.local), [os.path.basename(folder) + ".log"])
         self.assertEqual(self.frames(folder, 1), 800)
         self.assertNotIn("dropped", output)
         self.assertEqual(reason, "audio device removed")  # card9 does not exist here
-        with open(os.path.join(folder, "rec.log"), encoding="utf-8") as f:
+        with open(os.path.join(folder, "live-rec-pi.log"), encoding="utf-8") as f:
             self.assertIn("System: ", f.read())  # the board's health when the drive was connected
 
     def test_files_are_renamed_when_the_names_arrive(self):
@@ -163,7 +163,7 @@ class SessionTest(unittest.TestCase):
 
         reason, folder, output = self.run_session(chunks=8, slow_flush_s=0, channel_names=names)
         self.assertEqual(sorted(os.listdir(folder)),
-                         ["01-guitar.wav", "02-channel.wav", "03-Kick_In.wav", "rec.log"])
+                         ["01-guitar.wav", "02-channel.wav", "03-Kick_In.wav", "live-rec-pi.log"])
         self.assertEqual(len(calls), 4)  # asked until it answered, never after
         self.assertIn("Files named after the mixer channels: 01-guitar.wav, 02-channel.wav, 03-Kick_In.wav", output)
         with wave.open(os.path.join(folder, "01-guitar.wav")) as w:
