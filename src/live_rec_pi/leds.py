@@ -2,7 +2,9 @@
 
     idle       green solid,    red solid     app running, not recording (no mixer or no drive)
     recording  green blinking, red off
-    error      green off,      red blinking  a session ended badly (drive full or lost, audio error)
+    named      green blinking, red blinking  recording, and the files carry the mixer's channel names;
+                                             the two blink alternately
+    error      green off,      red fast      a session ended badly (drive full or lost, audio error)
 
 "idle" never replaces a "latched" error (a session that failed): it stays until the next recording
 starts. An error that is not latched (a drive that is plugged in but unusable) goes when the idle
@@ -17,10 +19,12 @@ import threading
 
 log = logging.getLogger("live_rec_pi")
 
-IDLE, RECORDING, ERROR = "idle", "recording", "error"
-# (green, red): "on", "off" or "blink"
-PATTERNS = {IDLE: ("on", "on"), RECORDING: ("blink", "off"), ERROR: ("off", "blink")}
+IDLE, RECORDING, NAMED, ERROR = "idle", "recording", "named", "error"
+# (green, red): "on", "off", "blink", "fast" (blinks twice as quickly), or "alt" (blinks in turn with the
+# green one: Leds starts it half a period after the green one)
+PATTERNS = {IDLE: ("on", "on"), RECORDING: ("blink", "off"), NAMED: ("blink", "alt"), ERROR: ("off", "fast")}
 BLINK_MS = 500
+FAST_MS = 250
 
 
 class Led:
@@ -71,15 +75,19 @@ class Led:
             self.mode = None
         self._try(action)
 
-    def set(self, mode):
-        if mode == self.mode:
+    def set(self, mode, restart=False):
+        """restart: start a blink over from the beginning even if it is already blinking this way."""
+        if mode == self.mode and not restart:
             return
 
         def action():
-            if mode == "blink":
+            if mode in ("blink", "fast"):
+                period = BLINK_MS if mode == "blink" else FAST_MS
+                if restart:
+                    self._write("trigger", "none")  # writing "timer" again would not start it over
                 self._write("trigger", "timer")
-                self._write("delay_on", BLINK_MS)  # these two files exist once the timer trigger is set
-                self._write("delay_off", BLINK_MS)
+                self._write("delay_on", period)  # these two files exist once the timer trigger is set
+                self._write("delay_off", period)
             else:
                 self._write("trigger", "none")
                 self._write("brightness", self._read("max_brightness") if mode == "on" else 0)
@@ -94,6 +102,7 @@ class Leds:
         self.state = None
         self.latched = False
         self._lock = threading.Lock()
+        self._red_start = None  # timer that starts the red LED half a period after the green one
         self.green.save()
         self.red.save()
 
@@ -105,12 +114,32 @@ class Leds:
             self.state = state
             self.latched = state == ERROR and (latch or self.latched)
             green, red = PATTERNS[state]
-            self.green.set(green)
-            self.red.set(red)
+            self._cancel_red_start()
+            if red == "alt":
+                # both timers have the same period, so red stays half a period behind green once started
+                self.green.set("blink", restart=True)
+                self.red.set("off")
+                self._red_start = threading.Timer(BLINK_MS / 1000, self._start_red, args=(state,))
+                self._red_start.daemon = True
+                self._red_start.start()
+            else:
+                self.green.set(green)
+                self.red.set(red)
+
+    def _cancel_red_start(self):
+        if self._red_start:
+            self._red_start.cancel()
+            self._red_start = None
+
+    def _start_red(self, state):
+        with self._lock:
+            if self.state == state:  # not changed, or closed, in the half period
+                self.red.set("blink", restart=True)
 
     def close(self):
         """Give the LEDs back as they were (power LED on, status LED heartbeat)."""
         with self._lock:
+            self._cancel_red_start()
             self.state = None
             self.green.restore()
             self.red.restore()

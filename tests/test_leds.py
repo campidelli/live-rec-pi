@@ -1,6 +1,7 @@
 import os
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -32,9 +33,10 @@ class LedsTest(unittest.TestCase):
 
     def check(self, green, red):
         for name, expected in (("green:power", green), ("red:status", red)):
-            if expected == "blink":
+            if expected in ("blink", "fast"):
                 self.assertEqual(read(self.root, name, "trigger"), "timer", name)
-                self.assertEqual(read(self.root, name, "delay_on"), "500")
+                self.assertEqual(read(self.root, name, "delay_on"), "500" if expected == "blink" else "250")
+                self.assertEqual(read(self.root, name, "delay_off"), "500" if expected == "blink" else "250")
             else:
                 self.assertEqual(read(self.root, name, "trigger"), "none", name)
                 self.assertEqual(read(self.root, name, "brightness"), "1" if expected == "on" else "0", name)
@@ -47,14 +49,14 @@ class LedsTest(unittest.TestCase):
         self.leds.set(leds.RECORDING)
         self.check("blink", "off")
 
-    def test_error_blinks_red_and_turns_green_off(self):
+    def test_error_blinks_red_fast_and_turns_green_off(self):
         self.leds.set(leds.ERROR)
-        self.check("off", "blink")
+        self.check("off", "fast")
 
     def test_idle_does_not_hide_an_error_but_recording_clears_it(self):
         self.leds.set(leds.ERROR)
         self.leds.set(leds.IDLE)
-        self.check("off", "blink")
+        self.check("off", "fast")
         self.leds.set(leds.RECORDING)
         self.check("blink", "off")
         self.leds.set(leds.IDLE)
@@ -62,7 +64,7 @@ class LedsTest(unittest.TestCase):
 
     def test_an_unusable_drive_shows_an_error_only_while_it_is_plugged_in(self):
         self.leds.set(leds.ERROR, latch=False)
-        self.check("off", "blink")
+        self.check("off", "fast")
         self.leds.set(leds.IDLE)  # drive unplugged
         self.check("on", "on")
 
@@ -70,7 +72,54 @@ class LedsTest(unittest.TestCase):
         self.leds.set(leds.ERROR)
         self.leds.set(leds.ERROR, latch=False)
         self.leds.set(leds.IDLE)
-        self.check("off", "blink")
+        self.check("off", "fast")
+
+    def test_names_blink_in_turn_red_half_a_period_after_green(self):
+        writes = []
+        real = leds.Led._write
+
+        def spy(led, attr, value):
+            writes.append((os.path.basename(led.path), attr, str(value), time.monotonic()))
+            real(led, attr, value)
+
+        with mock.patch.object(leds, "BLINK_MS", 100), mock.patch.object(leds.Led, "_write", spy):
+            self.leds.set(leds.NAMED)
+            self.assertEqual(read(self.root, "red:status", "brightness"), "0")  # red waits its turn
+            time.sleep(0.4)
+        self.assertEqual(read(self.root, "green:power", "trigger"), "timer")
+        self.assertEqual(read(self.root, "red:status", "trigger"), "timer")
+        self.assertEqual(read(self.root, "red:status", "delay_on"), "100")
+        green = next(w for w in writes if w[:3] == ("green:power", "trigger", "timer"))
+        red = next(w for w in writes if w[:3] == ("red:status", "trigger", "timer"))
+        self.assertGreaterEqual(red[3] - green[3], 0.09)  # half a period later: they alternate
+        self.assertLess(red[3] - green[3], 0.3)
+
+    def test_green_starts_over_so_the_alternation_does_not_depend_on_when_it_began(self):
+        self.leds.set(leds.RECORDING)  # green already blinking
+        writes = []
+        real = leds.Led._write
+        spy = lambda led, attr, value: (writes.append((os.path.basename(led.path), attr, str(value))), real(led, attr, value))
+        with mock.patch.object(leds, "BLINK_MS", 50), mock.patch.object(leds.Led, "_write", spy):
+            self.leds.set(leds.NAMED)
+            time.sleep(0.2)
+        green = [w[1:] for w in writes if w[0] == "green:power"]
+        # "none" first: writing "timer" while it already is "timer" would leave the blink running as it was
+        self.assertEqual(green[:2], [("trigger", "none"), ("trigger", "timer")])
+        self.assertEqual(read(self.root, "red:status", "trigger"), "timer")
+
+    def test_leaving_names_before_red_starts_cancels_it(self):
+        with mock.patch.object(leds, "BLINK_MS", 100):
+            self.leds.set(leds.NAMED)
+            self.leds.set(leds.IDLE)
+            time.sleep(0.3)
+        self.check("on", "on")
+
+    def test_close_before_red_starts_cancels_it(self):
+        with mock.patch.object(leds, "BLINK_MS", 100):
+            self.leds.set(leds.NAMED)
+            self.leds.close()
+            time.sleep(0.3)
+        self.assertEqual(read(self.root, "red:status", "trigger"), "heartbeat")  # as it was found
 
     def test_close_gives_the_leds_back_as_they_were(self):
         self.leds.set(leds.RECORDING)
@@ -119,6 +168,17 @@ class MainLedsTest(unittest.TestCase):
         self.assertEqual(self.record(run_session, indicator), "audio device removed")
         self.assertEqual(states, [[]])
         indicator.set.assert_called_once_with(leds.RECORDING)
+
+    def test_names_are_shown_once_the_files_carry_them(self):
+        indicator = mock.Mock()
+
+        def run_session(*args, on_recording=None, on_names=None, **kw):
+            on_recording()
+            on_names()
+            return "service stopped"
+
+        self.record(run_session, indicator)
+        self.assertEqual([c.args for c in indicator.set.call_args_list], [(leds.RECORDING,), (leds.NAMED,)])
 
     def test_a_plugged_in_but_unusable_drive_is_an_error_but_no_drive_is_not(self):
         match = (mock.Mock(card_id="XR18"), "XR18")

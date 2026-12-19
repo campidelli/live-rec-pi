@@ -47,7 +47,13 @@ The board's two LEDs show what the recorder is doing (the names default to the O
 |---|---|---|
 | Running, not recording (no mixer or no drive) | solid | solid |
 | Recording | blinking | off |
-| Error | off | blinking |
+| Recording, and the files carry the mixer's channel names | blinking | blinking, in turn with green |
+| Error | off | blinking fast |
+
+The fourth state shows once the channel names have been read from the mixer on the network and the
+files renamed, so it can appear a few seconds into a recording. It stays for the rest of the session,
+even if the mixer then leaves the network, because the names are already in the file names. It is not
+shown when the mixer has no names set, since the files are then still `NN-channel.wav`.
 
 An error is either a session that ended badly (the drive filled up or was removed, or the audio could
 not be read or opened), which stays on until the next recording starts, or a drive that is plugged in
